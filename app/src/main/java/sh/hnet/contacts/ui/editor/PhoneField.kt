@@ -128,7 +128,7 @@ private fun pinnedRegions(context: Context): List<String> {
  */
 @Composable
 private fun CountryMenu(expanded: Boolean, hasCode: Boolean, pinned: List<String>, locale: Locale, onDismiss: () -> Unit, onPick: (PhoneFormat.Country?) -> Unit) {
-    DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismiss, modifier = Modifier.menuScroll()) {
+    DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismiss) {
         // Only while the menu is open (the model keeps the list once made): the editor's every phone field composed the whole list at opening
         val countries = remember(locale) { PhoneFormat.countries(locale) }
         val pinnedCountries = remember(countries, pinned) { pinned.mapNotNull { region -> countries.firstOrNull { it.region == region } } }
@@ -140,7 +140,8 @@ private fun CountryMenu(expanded: Boolean, hasCode: Boolean, pinned: List<String
         )
         groups.forEachIndexed { group, items ->
             if (group > 0) Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(group, groups.size)) {
+            // The countries, last, scroll within their group; the groups above stay
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(group, groups.size), modifier = if (group == groups.lastIndex) Modifier.menuScroll() else Modifier) {
                 items.forEachIndexed { index, country ->
                     DropdownMenuItem(
                         text = { Text(country?.let { "${it.name} (+${it.code})" } ?: stringResource(R.string.label_no_country_code), maxLines = 1, overflow = TextOverflow.Ellipsis) },

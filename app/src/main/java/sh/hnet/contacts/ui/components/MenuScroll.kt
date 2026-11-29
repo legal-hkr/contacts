@@ -1,20 +1,12 @@
 package sh.hnet.contacts.ui.components
 
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 
 /**
- * Scrolling for an Expressive menu (`DropdownMenuPopup`), which doesn't scroll by itself, for long lists (as ComfyChair's: models, workflows, prompts; here the countries of a phone number). A scrolling container clips its content along the scroll, and the menu groups' shadows fall outside the groups: the padding inside keeps them clear of the clip, so the bottom and the corners aren't cut off.
+ * Scrolling for a long group of an Expressive menu (`DropdownMenuPopup` doesn't scroll by itself) (as ComfyChair's: models, workflows, prompts; here the countries of a phone number), given as that `DropdownMenuGroup`'s `modifier`: the group scrolls its items inside its own shape and is never taller than the menu. Not around the whole menu: there the long group was as tall as all its items, and a group's corners that differ make its clip a path, which Compose hit-tests with a 0.01 px square through Skia's path ops; these drop edges shorter than 16 float steps of the coordinate, the whole square from 8192 px into the group on, so every item below that took no taps (from the 58th country at density 3).
  */
 @Composable
-fun Modifier.menuScroll(): Modifier =
-    this
-        .verticalScroll(rememberScrollState())
-        .padding(vertical = MENU_SHADOW_ROOM)
-
-/** Room for a menu group's shadow above and below it. */
-private val MENU_SHADOW_ROOM = 8.dp
+fun Modifier.menuScroll(): Modifier = verticalScroll(rememberScrollState())
