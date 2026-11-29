@@ -1,0 +1,10 @@
+v0.2.2
+
+Fixes:
+- Moving local contacts to an account no longer touches entries already in another account
+- Merging duplicates keeps the photo and the name
+- Dates written as text and rarer number and website types survive export and import
+- Names with accents from other systems are found in search
+- Transparent photos are no longer black
+- The contact page shows the photo at once
+- A damaged settings file no longer stops the app from starting

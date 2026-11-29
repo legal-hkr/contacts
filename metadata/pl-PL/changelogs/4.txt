@@ -1,0 +1,10 @@
+v0.2.2
+
+Poprawki:
+- Przeniesienie kontaktów z telefonu na konto nie rusza wpisów z innych kont
+- Scalanie duplikatów zachowuje zdjęcie oraz imię i nazwisko
+- Daty zapisane tekstem i rzadsze typy numerów i stron przechodzą przez eksport i import
+- Wyszukiwanie znajduje nazwy ze znakami diakrytycznymi z innych systemów
+- Przezroczyste zdjęcia nie wychodzą już czarne
+- Strona kontaktu od razu pokazuje zdjęcie
+- Uszkodzony plik ustawień nie blokuje już uruchomienia
