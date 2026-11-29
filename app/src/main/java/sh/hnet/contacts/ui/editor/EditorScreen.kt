@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -379,7 +380,8 @@ private fun AccountField(viewModel: EditorViewModel) {
 }
 
 /**
- * The photo (SPEC §7.3, owner's change of 17 Nov 2026: no button beside it): a 72 dp circle. Without
+ * The photo (SPEC §7.3, owner's change of 17 Nov 2026: no button beside it): a circle centered as the
+ * contact page's header and as large (the owner, 29 Nov 2026; it was 72 dp at the start edge). Without
  * a photo a tap opens the picker; with one, a menu: Edit photo (crop it again), Change photo, Remove photo.
  */
 @Composable
@@ -390,16 +392,17 @@ private fun PhotoRow(viewModel: EditorViewModel, onPickPhoto: () -> Unit, onEdit
     val stored = if (photo == PhotoChange.None) viewModel.storedPhoto else null
     val has = newPhoto != null || stored != null
     val label = stringResource(if (has) R.string.button_change_photo else R.string.button_add_photo)
-    Box {
+    // Centered, and as wide as the circle, so the menu opens from the circle, not from the start edge
+    Box(Modifier.fillMaxWidth().wrapContentWidth()) {
         Box(
-            Modifier.size(72.dp).clip(CircleShape).clickable(onClickLabel = label) { if (has) menu = true else onPickPhoto() }.semantics { contentDescription = label },
+            Modifier.size(PHOTO_SIZE).clip(CircleShape).clickable(onClickLabel = label) { if (has) menu = true else onPickPhoto() }.semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
         ) {
             when {
-                newPhoto != null -> Image(newPhoto, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(72.dp))
-                stored != null -> Avatar("", "", stored, 72.dp)
-                else -> Box(Modifier.size(72.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(R.drawable.ic_add_a_photo), contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(28.dp))
+                newPhoto != null -> Image(newPhoto, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(PHOTO_SIZE))
+                stored != null -> Avatar("", "", stored, PHOTO_SIZE)
+                else -> Box(Modifier.size(PHOTO_SIZE).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_add_a_photo), contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(40.dp))
                 }
             }
         }
@@ -412,6 +415,9 @@ private fun PhotoRow(viewModel: EditorViewModel, onPickPhoto: () -> Unit, onEdit
         }
     }
 }
+
+/** The editor's photo, as large as the contact page's header avatar (`Header`). */
+private val PHOTO_SIZE = 112.dp
 
 /** A kind's fields with its icon beside the first one (SPEC §7.1). */
 @Composable
