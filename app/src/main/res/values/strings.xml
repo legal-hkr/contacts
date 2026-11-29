@@ -425,6 +425,7 @@
     <string name="label_licenses">Open-source licenses</string>
     <string name="desc_licenses">Open-source components used by Contacts</string>
     <string name="label_apache_license" translatable="false">Apache License 2.0</string>
+    <string name="label_bsd_license" translatable="false">BSD 3-Clause License</string>
     <string name="title_about_source">Source code</string>
     <string name="msg_about_privacy">The app has no access to the Internet. Contacts are kept by the system and synced by the apps that manage your accounts.</string>
 
