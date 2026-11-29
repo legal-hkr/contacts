@@ -61,6 +61,7 @@ import sh.hnet.contacts.model.AccountKey
 import sh.hnet.contacts.model.VCardWriter
 import sh.hnet.contacts.ui.accounts.AccountIcon
 import sh.hnet.contacts.ui.accounts.accountName
+import sh.hnet.contacts.ui.accounts.accountRows
 import sh.hnet.contacts.ui.accounts.accountSummary
 import sh.hnet.contacts.ui.components.ErrorDetails
 import sh.hnet.contacts.ui.components.ErrorDetailsDialog
@@ -136,19 +137,19 @@ fun ExportScreen(onBack: () -> Unit, snackbars: SnackbarHostState, messageScope:
         val found = accounts
         if (found != null) {
             SettingsGroup(stringResource(R.string.title_accounts)) {
-                for (account in found) {
+                for ((account, keys) in accountRows(found).map { it.info to it.keys }) {
                     row { shapes ->
-                        val on = account.account.key in checked.orEmpty()
+                        val on = keys.any { it in checked.orEmpty() }
                         val summary = accountSummary(account)
                         SegmentedListItem(
                             checked = on,
-                            onCheckedChange = { now -> checked = if (now) checked.orEmpty() + account.account.key else checked.orEmpty() - account.account.key },
+                            onCheckedChange = { now -> checked = if (now) (checked.orEmpty() + keys).distinct() else checked.orEmpty() - keys.toSet() },
                             enabled = progress == null,
                             shapes = shapes,
                             colors = settingsRowColors(),
                             leadingContent = { Checkbox(checked = on, onCheckedChange = null, enabled = progress == null) },
                             trailingContent = { AccountIcon(account) },
-                            supportingContent = { Text(if (account.account.key in hidden.orEmpty()) stringResource(R.string.label_hidden_in_list_suffix, summary) else summary) },
+                            supportingContent = { Text(if (keys.all { it in hidden.orEmpty() }) stringResource(R.string.label_hidden_in_list_suffix, summary) else summary) },
                         ) { Text(accountName(account)) }
                     }
                 }

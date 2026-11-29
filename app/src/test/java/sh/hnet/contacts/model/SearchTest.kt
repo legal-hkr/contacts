@@ -87,4 +87,10 @@ class SearchTest {
         assertTrue(!Search.isNumberQuery("12"))
         assertTrue(Search.isNumberQuery("(22) 123"))
     }
+
+    @Test
+    fun aDecomposedQueryFindsTheComposedText() {
+        val query = java.text.Normalizer.normalize("zoë", java.text.Normalizer.Form.NFD)
+        assertEquals(0..2, Search.findText("Zoë Nowak", query))
+    }
 }

@@ -428,8 +428,12 @@ class ContactWriter(private val context: Context, private val source: ContactSou
      * account) and its star; the photo is written anew in its full size. The new entry is joined
      * with every other entry of the contact, the old one included, so the contact stays one. The
      * old entries are deleted later, when Undo is no longer offered. [onProgress] gets the count done.
+     *
+     * @param localOnly Moving local contacts (Settings › Accounts): every local entry of each contact is
+     * moved and nothing else. The first writable entry could be a joined contact's synced one, copied
+     * and then deleted from its server while the local one stayed (the code review of 29 Nov 2026).
      */
-    suspend fun move(ids: List<Long>, target: AccountKey, onProgress: (Int) -> Unit = {}): Moved = withContext(Dispatchers.IO) {
+    suspend fun move(ids: List<Long>, target: AccountKey, localOnly: Boolean = false, onProgress: (Int) -> Unit = {}): Moved = withContext(Dispatchers.IO) {
         val adapters = source.contactsAdapters()
         val old = ArrayList<Long>()
         val new = ArrayList<Long>()
@@ -442,16 +446,19 @@ class ContactWriter(private val context: Context, private val source: ContactSou
                     arrayOf(ContactsContract.RawContacts._ID, ContactsContract.RawContacts.ACCOUNT_TYPE, ContactsContract.RawContacts.ACCOUNT_NAME, ContactsContract.RawContacts.STARRED),
                     "${ContactsContract.RawContacts.CONTACT_ID} = ? AND ${ContactsContract.RawContacts.DELETED} = 0", arrayOf(contactId.toString()), ContactsContract.RawContacts._ID,
                 )?.use { cursor -> while (cursor.moveToNext()) entries += Triple(cursor.getLong(0), AccountKey(cursor.getString(1).orEmpty(), cursor.getString(2).orEmpty()), cursor.getInt(3)) }
-                val from = entries.firstOrNull { (_, account, _) -> account != target && (source.isLocal(account) || adapters[account.type] == true) }
-                if (from == null) {
+                val movable = entries.filter { (_, account, _) -> account != target && (source.isLocal(account) || adapters[account.type] == true) }
+                val froms = if (localOnly) movable.filter { source.isLocal(it.second) } else listOfNotNull(movable.firstOrNull())
+                if (froms.isEmpty()) {
                     failed++
                     return@forEachIndexed
                 }
-                val copy = copyEntry(from.first, target, from.third)
-                // Counted as moved before joining: Undo has to know the copy even if a join below fails
-                old += from.first
-                new += copy
-                for ((raw, _, _) in entries) keepTogether(copy, raw)
+                for (from in froms) {
+                    val copy = copyEntry(from.first, target, from.third)
+                    // Counted as moved before joining: Undo has to know the copy even if a join below fails
+                    old += from.first
+                    new += copy
+                    for ((raw, _, _) in entries) keepTogether(copy, raw)
+                }
             } catch (_: Exception) {
                 failed++
             }
@@ -665,9 +672,9 @@ class ContactWriter(private val context: Context, private val source: ContactSou
                 operations += unshownRows(entry.rawContactId, target)
                 operations += ContentProviderOperation.newDelete(ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, entry.rawContactId)).build()
             }
-            // The photo chosen, read before its entry goes
+            // The photo chosen, read before its entry goes – also from the kept contact itself when another of its entries holds the photo: that entry is deleted below (the code review of 29 Nov 2026)
             val targetContact = source.all.entries.first { it.rawContactId == target }.contactId
-            val photo = if (photoFrom != null && photoFrom != targetContact) {
+            val photo = if (photoFrom != null && (photoFrom != targetContact || photoEntry(photoFrom) != target)) {
                 try {
                     ContactsContract.Contacts.openContactPhotoInputStream(resolver, ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, photoFrom), true)?.use { it.readBytes() }
                 } catch (_: Exception) {
@@ -682,6 +689,14 @@ class ContactWriter(private val context: Context, private val source: ContactSou
         } catch (_: Exception) {
             null
         }
+    }
+
+    /** The entry whose photo the contact [contactId] shows, or null without one. */
+    private fun photoEntry(contactId: Long): Long? {
+        val photoId = resolver.query(ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contactId), arrayOf(ContactsContract.Contacts.PHOTO_ID), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null } ?: return null
+        return resolver.query(ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, photoId), arrayOf(ContactsContract.Data.RAW_CONTACT_ID), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
     }
 
     /** Inserts into [target] of the rows of [rawContactId] whose kind the editor and the review don't know (not a name, photo or group membership either). */

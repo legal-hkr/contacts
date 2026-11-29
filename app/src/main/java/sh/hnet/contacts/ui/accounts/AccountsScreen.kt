@@ -101,7 +101,7 @@ fun AccountsScreen(onBack: () -> Unit, onMoved: (Moved, String) -> Unit, onExpor
         MoveDialog(
             contacts = null,
             name = null,
-            targets = moveTargets,
+            accounts = moveTargets,
             onMoved = { moved, target ->
                 moving = false
                 onMoved(moved, target)

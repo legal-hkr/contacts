@@ -51,4 +51,10 @@ class DuplicatesTest {
     fun shortNumbersSayNothing() {
         assertTrue(Duplicates.find(listOf(c(1, "Pizza", setOf("112")), c(2, "Pogotowie", setOf("112"))), emptySet()).isEmpty())
     }
+
+    @Test
+    fun aDecomposedNameEqualsTheComposedOne() {
+        assertEquals(Duplicates.foldName("Zoë Świątek"), Duplicates.foldName(java.text.Normalizer.normalize("Zoë Świątek", java.text.Normalizer.Form.NFD)))
+        assertEquals("zoe swiatek", Duplicates.foldName("  Zoë   Świątek "))
+    }
 }

@@ -134,7 +134,7 @@ class ContactsApplication : Application() {
         // The account apps and sync adapters, read while the list loads rather than when the first contact opens
         appScope.launch(Dispatchers.IO) {
             contacts.warmUp()
-            // Files handed to other apps last time (SPEC §11.4): they had their moment
+            // Files handed to other apps a day ago or more (SPEC §11.4): they had their moment
             Sharing.clear(this@ContactsApplication)
         }
         // A widget placed before an update of the app, or access given or taken while it was closed

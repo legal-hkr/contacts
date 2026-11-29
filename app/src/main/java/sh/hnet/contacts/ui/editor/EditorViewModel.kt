@@ -55,6 +55,13 @@ class EditorViewModel(private val app: ContactsApplication, private val lookupKe
     var photo by mutableStateOf<PhotoChange>(PhotoChange.None)
     val storedPhoto: String? get() = snapshot?.photo
 
+    /**
+     * The picture being cropped and the date being picked: kept here, not in the screen, so a theme
+     * or language change (or a rotation on a large screen) doesn't close them (the code review of 29 Nov 2026).
+     */
+    var cropping by mutableStateOf<CropSource?>(null)
+    var dating by mutableStateOf<FormValue?>(null)
+
     var underneath by mutableStateOf(Underneath.NONE)
         private set
 
@@ -116,7 +123,7 @@ class EditorViewModel(private val app: ContactsApplication, private val lookupKe
     private fun fill(read: List<FormValue>, prefill: Prefill) {
         values.clear()
         values += read
-        if (values.none { it.kind == EditKind.NAME }) values += FormValue(app.writer.newKey(), EditKind.NAME, prefill.name?.let { mapOf("data2" to it) }.orEmpty())
+        if (values.none { it.kind == EditKind.NAME }) values += FormValue(app.writer.newKey(), EditKind.NAME, prefill.name?.let(::nameParts).orEmpty())
         if (values.none { it.kind == EditKind.PHONE }) values += FormValue(app.writer.newKey(), EditKind.PHONE, prefill.phone?.let { mapOf("data1" to it) }.orEmpty(), type = DEFAULT_TYPES.getValue(EditKind.PHONE))
         if (values.none { it.kind == EditKind.EMAIL }) values += FormValue(app.writer.newKey(), EditKind.EMAIL, prefill.email?.let { mapOf("data1" to it) }.orEmpty(), type = DEFAULT_TYPES.getValue(EditKind.EMAIL))
         original = values.toList()
@@ -301,5 +308,19 @@ class EditorViewModel(private val app: ContactsApplication, private val lookupKe
     companion object {
         /** The type a new value of a kind starts with (SPEC §7.4.1): Mobile, Personal, Home, Website, Birthday, Other (SIP), Relative (a relation's type is chosen, this is the most general). */
         val DEFAULT_TYPES = mapOf(EditKind.PHONE to 2, EditKind.EMAIL to 1, EditKind.ADDRESS to 1, EditKind.WEBSITE to 1, EditKind.DATE to 3, EditKind.SIP to 3, EditKind.RELATION to 12)
+    }
+}
+
+/**
+ * Another app's full name ("Create contact", `Intents.Insert.NAME`) as the form's parts: the last
+ * word the family name, the rest the given name; one word the given name. It was all the given
+ * name, so the list filed "Jan Kowalski" under J and the avatar had one letter (the code review of 29 Nov 2026).
+ */
+internal fun nameParts(full: String): Map<String, String> {
+    val words = full.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    return when (words.size) {
+        0 -> emptyMap()
+        1 -> mapOf("data2" to words[0])
+        else -> mapOf("data2" to words.dropLast(1).joinToString(" "), "data3" to words.last())
     }
 }

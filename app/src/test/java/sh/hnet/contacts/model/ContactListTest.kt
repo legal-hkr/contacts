@@ -117,4 +117,10 @@ class ContactListTest {
         assertEquals(null, Avatars.initials(null, null, pl))
         assertEquals("A", Avatars.initials("Ala", "123", pl))
     }
+
+    @Test
+    fun thePickersOrderFollowsTheLanguage() {
+        val rows = listOf(row(1, "Żaneta"), row(2, "Łukasz"), row(3, "Zenon"), row(4, "Lech"))
+        assertEquals(listOf("Lech", "Łukasz", "Zenon", "Żaneta"), ContactList.ordered(rows, pl).map { it.name })
+    }
 }

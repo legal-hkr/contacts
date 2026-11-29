@@ -139,14 +139,20 @@ private fun Review(
     val rows = rememberRows()
     val thisPhone = stringResource(R.string.label_this_phone)
     fun accountOf(entry: EditEntry) = if (entry.local) thisPhone else entry.account.name
-    var permanent by rememberSaveable { mutableStateOf(true) }
     // The entry that stays: writable, an account before the phone (the owner's default)
     val writable = source.all.entries.filter { !it.readOnly }
+    // With nothing writable only joining is possible: start there, not on a disabled Merge (the code review of 29 Nov 2026)
+    var permanent by rememberSaveable { mutableStateOf(writable.isNotEmpty()) }
     var target by rememberSaveable { mutableStateOf(writable.sortedBy { it.local }.firstOrNull()?.rawContactId) }
     val values = source.all.values.filter { it.kind != EditKind.NAME }
     var kept by remember { mutableStateOf(values.map { it.key }.toSet()) }
     val names = source.each.mapNotNull { snapshot -> snapshot.values.firstOrNull { it.kind == EditKind.NAME }?.let { snapshot.contactId to it } }.distinctBy { nameOf(listOf(it.second)) }
-    var nameFrom by rememberSaveable { mutableStateOf(source.all.entries.firstOrNull { it.rawContactId == target }?.contactId ?: names.firstOrNull()?.first) }
+    // The kept contact's name when it has one (or one equal to it is listed), else the first name there is: a nameless kept contact left the merged one without a name (the code review of 29 Nov 2026)
+    var nameFrom by rememberSaveable {
+        val targetContact = source.all.entries.firstOrNull { it.rawContactId == target }?.contactId
+        val targetName = source.each.firstOrNull { it.contactId == targetContact }?.values?.firstOrNull { it.kind == EditKind.NAME }?.let { nameOf(listOf(it)) }
+        mutableStateOf(names.firstOrNull { it.first == targetContact }?.first ?: names.firstOrNull { nameOf(listOf(it.second)) == targetName }?.first ?: names.firstOrNull()?.first)
+    }
     val photos = source.each.filter { it.photo != null }
     var photoFrom by rememberSaveable { mutableStateOf(photos.firstOrNull { snapshot -> snapshot.entries.any { it.rawContactId == target } }?.contactId ?: photos.firstOrNull()?.contactId) }
     var confirming by remember { mutableStateOf(false) }
@@ -246,7 +252,8 @@ private fun Review(
         // Pinned, stacked: the Polish label of the second is long
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
-                onClick = { if (permanent) confirming = true else onJoin() },
+                // Join and "Not the same person" run once: a second tap joined again, so the only Undo left put back the first join, and went Back twice (the code review of 29 Nov 2026)
+                onClick = { if (permanent) confirming = true else { busy = true; onJoin() } },
                 enabled = !busy && (!permanent || target != null),
                 modifier = Modifier.fillMaxWidth().height(56.dp),
             ) {
@@ -258,7 +265,7 @@ private fun Review(
                 }
             }
             // 56 dp as the one above it (the owner, 27 Nov 2026): M3's default 40 dp made it much lower
-            OutlinedButton(onClick = if (suggested) onApart else onCancel, enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+            OutlinedButton(onClick = { if (suggested) { busy = true; onApart() } else onCancel() }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp)) {
                 Text(stringResource(if (suggested) R.string.button_not_same_person else R.string.button_cancel))
             }
         }
@@ -276,7 +283,7 @@ private fun Review(
                     val chosenTarget = target ?: return@DialogConfirmButton
                     busy = true
                     scope.launch {
-                        val name = names.firstOrNull { it.first == nameFrom }?.second
+                        val name = names.firstOrNull { it.first == nameFrom }?.second ?: names.firstOrNull()?.second
                         // An earlier save's watch of these entries ends: the merge rewrites them
                         app.uploads.forget(source.all.entries.map { it.rawContactId })
                         val saved = app.writer.mergePermanently(source, chosenTarget, kept, name, photoFrom)

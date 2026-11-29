@@ -22,8 +22,12 @@ object Sharing {
     private fun folder(context: Context) = File(context.cacheDir, "share")
 
     fun clear(context: Context) {
-        folder(context).listFiles()?.forEach { it.delete() }
+        // Only files a day old: the process also starts in the background (a widget, a sync's redraw), and a file shared a moment ago may not have been read yet by the app it went to (the code review of 29 Nov 2026)
+        val before = System.currentTimeMillis() - KEEP_MS
+        folder(context).listFiles()?.filter { it.lastModified() < before }?.forEach { it.delete() }
     }
+
+    private const val KEEP_MS = 24 * 60 * 60 * 1000L
 
     /** A file name without the characters file systems or apps choke on. */
     fun fileName(name: String): String = name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().ifEmpty { "contact" }.take(80) + ".vcf"

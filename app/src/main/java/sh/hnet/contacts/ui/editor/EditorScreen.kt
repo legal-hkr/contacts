@@ -82,7 +82,6 @@ import sh.hnet.contacts.R
 import sh.hnet.contacts.data.PhotoChange
 import sh.hnet.contacts.data.Saved
 import sh.hnet.contacts.model.EditKind
-import sh.hnet.contacts.model.FormValue
 import sh.hnet.contacts.ui.accounts.AccountPicker
 import sh.hnet.contacts.ui.components.Avatar
 import sh.hnet.contacts.ui.components.DialogConfirmButton
@@ -130,7 +129,6 @@ fun EditorScreen(
     val app = LocalContext.current.applicationContext as ContactsApplication
     val viewModel: EditorViewModel = viewModel(key = "editor:$session") { EditorViewModel(app, lookupKey, id, prefill) }
     var discarding by rememberSaveable { mutableStateOf(false) }
-    var cropping by remember { mutableStateOf<CropSource?>(null) }
     val saveFailed = stringResource(R.string.error_save_failed)
     val photoFailed = stringResource(R.string.error_photo_not_saved)
     val unreadable = stringResource(R.string.error_photo_unreadable)
@@ -138,8 +136,8 @@ fun EditorScreen(
     val close: () -> Unit = { if (viewModel.uploading) Unit else if (viewModel.changed || viewModel.rejected != null) discarding = true else onClose() }
     val focus = LocalFocusManager.current
     LaunchedEffect(viewModel.uploading) { if (viewModel.uploading) focus.clearFocus() }
-    BackHandler(enabled = cropping == null) { close() }
-    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) cropping = CropSource.Address(uri) }
+    BackHandler(enabled = viewModel.cropping == null) { close() }
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) viewModel.cropping = CropSource.Address(uri) }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         val empty = stringResource(R.string.desc_save_disabled)
@@ -179,7 +177,7 @@ fun EditorScreen(
                         onPickPhoto = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                         onEditPhoto = {
                             // The photo as it is now: a crop made in this form, else the stored one
-                            cropping = (viewModel.photo as? PhotoChange.Set)?.let { CropSource.Bytes(it.jpeg) } ?: viewModel.storedPhoto?.let { CropSource.Address(it.substringBefore('#').toUri()) }
+                            viewModel.cropping = (viewModel.photo as? PhotoChange.Set)?.let { CropSource.Bytes(it.jpeg) } ?: viewModel.storedPhoto?.let { CropSource.Address(it.substringBefore('#').toUri()) }
                         },
                     )
                     // The form is locked while the save is being sent (D1): a change made now would be closed away unsaved
@@ -191,16 +189,16 @@ fun EditorScreen(
         }
     }
 
-    cropping?.let { source ->
+    viewModel.cropping?.let { source ->
         CropScreen(
             source,
             onDone = { jpeg ->
                 viewModel.photo = PhotoChange.Set(jpeg)
-                cropping = null
+                viewModel.cropping = null
             },
-            onClose = { cropping = null },
+            onClose = { viewModel.cropping = null },
             onUnreadable = {
-                cropping = null
+                viewModel.cropping = null
                 messageScope.launch { snackbars.showSnackbar(unreadable, duration = SnackbarDuration.Short) }
             },
         )
@@ -225,7 +223,6 @@ fun EditorScreen(
 
 @Composable
 private fun Form(viewModel: EditorViewModel, onPickPhoto: () -> Unit, onEditPhoto: () -> Unit) {
-    var dating by remember { mutableStateOf<FormValue?>(null) }
     var moreMenu by remember { mutableStateOf(false) }
     val values = viewModel.values
     Column(
@@ -253,7 +250,7 @@ private fun Form(viewModel: EditorViewModel, onPickPhoto: () -> Unit, onEditPhot
                 ofKind.forEach { value ->
                     // Each field's own state (the phone's country, its cursor) stays with its value, not its place: a removed value no longer hands it to the next (the code review of 18 Nov 2026)
                     key(value.key) {
-                        ValueFields(value, onChange = viewModel::update, onRemove = { viewModel.remove(value) }, onDate = { dating = value }, onDefault = { on -> viewModel.setDefault(value, on) }, onlyOne = ofKind.size == 1)
+                        ValueFields(value, onChange = viewModel::update, onRemove = { viewModel.remove(value) }, onDate = { viewModel.dating = value }, onDefault = { on -> viewModel.setDefault(value, on) }, onlyOne = ofKind.size == 1)
                     }
                 }
                 LOOKS.getValue(kind).add?.let { add ->
@@ -291,11 +288,11 @@ private fun Form(viewModel: EditorViewModel, onPickPhoto: () -> Unit, onEditPhot
             }
         }
     }
-    dating?.let { value ->
+    viewModel.dating?.let { value ->
         DateDialog(value, onDone = { date ->
             viewModel.values.firstOrNull { it.key == value.key }?.let { viewModel.update(it.copy(parts = it.parts + ("data1" to date))) }
-            dating = null
-        }, onDismiss = { dating = null })
+            viewModel.dating = null
+        }, onDismiss = { viewModel.dating = null })
     }
 }
 

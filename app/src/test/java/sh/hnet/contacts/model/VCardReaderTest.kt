@@ -172,4 +172,37 @@ class VCardReaderTest {
         assertArrayEquals(byteArrayOf(1, 2, 3, 4, 5, 6), read(text).contacts.single().photo)
         assertNull(read("BEGIN:VCARD\nVERSION:4.0\nFN:X\nPHOTO:https://example.org/a.jpg\nEND:VCARD\n").contacts.single().photo)
     }
+
+    @Test
+    fun datesTheAppCantReadGoAsTextAndComeBack() {
+        val dates = listOf(v("data1" to "1985", type = 3), v("data1" to "circa 1800", type = 1), v("data1" to "1990-06", label = "Chrzest"))
+        val contact = CardContact("Daty", mapOf("data2" to "Daty"), mapOf(EditKind.DATE to dates))
+        val back = VCardReader.read(VCardWriter.write(listOf(contact)).toByteArray()).contacts.single()
+        assertEquals(dates, back.values[EditKind.DATE])
+    }
+
+    @Test
+    fun aTimeIsCutOnlyAfterADate() {
+        fun bday(line: String) = read("BEGIN:VCARD\nVERSION:4.0\nFN:X\n$line\nEND:VCARD\n").contacts.single().values[EditKind.DATE]?.single()?.part("data1")
+        assertEquals("Thanksgiving 1990", bday("BDAY;VALUE=text:Thanksgiving 1990"))
+        assertEquals("1985-03-15", bday("BDAY:19850315T000000"))
+        assertEquals("1985-03-15", bday("BDAY:1985-03-15T10:00:00Z"))
+    }
+
+    @Test
+    fun rarerTypesAndThePhoneticMiddleNameComeBack() {
+        val phones = listOf(8, 10, 14, 15, 16, 19, 20)
+        val contact = CardContact(
+            displayName = "Typy",
+            name = mapOf("data2" to "Typy", "data7" to "Tipi", "data8" to "Middle", "data9" to "Last"),
+            values = mapOf(
+                EditKind.PHONE to phones.mapIndexed { i, type -> v("data1" to "60200000$i", type = type) },
+                EditKind.WEBSITE to listOf(v("data1" to "https://a.example.org", type = 1), v("data1" to "https://b.example.org", type = 4)),
+            ),
+        )
+        val back = VCardReader.read(VCardWriter.write(listOf(contact)).toByteArray()).contacts.single()
+        assertEquals(contact.name, back.name)
+        assertEquals(phones, back.values[EditKind.PHONE]?.map { it.type })
+        assertEquals(listOf(1, 4), back.values[EditKind.WEBSITE]?.map { it.type })
+    }
 }

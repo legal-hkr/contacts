@@ -437,8 +437,12 @@ object VCardReader {
      * `yyyy-MM-dd`, `--MMdd`, `--MM-dd`, with a time cut off; Apple's year 1604 (or the one its
      * `X-APPLE-OMIT-YEAR` names) means no year. Anything else is kept as written.
      */
+    private val DATE_PART = Regex("^(\\d{4}-?\\d{2}-?\\d{2}|--\\d{2}-?\\d{2})$")
+
     private fun date(text: String, property: Property?): String {
-        val value = unescape(text).trim().substringBefore('T')
+        // A time is cut off only after a date: text ("Thanksgiving 1990") is kept whole (it lost everything from its first T, the code review of 29 Nov 2026)
+        val whole = unescape(text).trim()
+        val value = whole.substringBefore('T').takeIf { DATE_PART.matches(it) } ?: whole
         Regex("^(\\d{4})-?(\\d{2})-?(\\d{2})$").find(value)?.let { match ->
             val (year, month, day) = match.destructured
             val omitted = property?.param("X-APPLE-OMIT-YEAR")
@@ -483,6 +487,13 @@ object VCardReader {
         "pager" -> 6 to null
         "other" -> 7 to null
         "main" -> 12 to null
+        "callback" -> 8 to null
+        "company main" -> 10 to null
+        "radio" -> 14 to null
+        "telex" -> 15 to null
+        "tty", "tty/tdd" -> 16 to null
+        "assistant" -> 19 to null
+        "mms" -> 20 to null
         else -> 0 to label
     }
 
@@ -517,12 +528,13 @@ object VCardReader {
 
     private fun websiteType(types: Set<String>): Int = when {
         "work" in types -> 5
-        "home" in types -> 1
+        "home" in types -> 4
         else -> 7
     }
 
     private fun websiteLabel(label: String): Pair<Int, String?> = when (label.lowercase()) {
-        "homepage", "home" -> 1 to null
+        "homepage" -> 1 to null
+        "home" -> 4 to null
         "blog" -> 2 to null
         "profile" -> 3 to null
         "work" -> 5 to null

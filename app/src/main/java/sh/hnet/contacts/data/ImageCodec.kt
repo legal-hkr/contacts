@@ -1,7 +1,10 @@
 package sh.hnet.contacts.data
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.ImageDecoder
+import androidx.core.graphics.applyCanvas
+import androidx.core.graphics.createBitmap
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import kotlin.math.max
@@ -17,8 +20,11 @@ object ImageCodec {
             if (longer > maxSide) decoder.setTargetSize(info.size.width * maxSide / longer, info.size.height * maxSide / longer)
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         }
+        // JPEG has no transparency: a logo's clear background would come out black (the code review of 29 Nov 2026)
+        val opaque = if (bitmap.hasAlpha()) createBitmap(bitmap.width, bitmap.height).applyCanvas { drawColor(Color.WHITE); drawBitmap(bitmap, 0f, 0f, null) } else bitmap
         ByteArrayOutputStream().use { out ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, QUALITY, out)
+            opaque.compress(Bitmap.CompressFormat.JPEG, QUALITY, out)
+            if (opaque !== bitmap) opaque.recycle()
             bitmap.recycle()
             out.toByteArray()
         }

@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import sh.hnet.contacts.ContactsApplication
 import sh.hnet.contacts.model.ContactDetails
 
@@ -55,12 +57,16 @@ class ContactViewModel(private val app: ContactsApplication, lookupKey: String, 
         .combine(starOverride) { state, star -> if (state is ContactState.Ready && star != null) ContactState.Ready(state.contact.copy(starred = star)) else state }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ContactState.Loading)
 
+    /** Star writes one after another: two quick taps ran at once and could store the first one's value last (the code review of 29 Nov 2026). */
+    private val starWrites = Mutex()
+
     /** Writes the star; [onFailed] runs when the storage refused it, and the star goes back. */
     fun setStarred(starred: Boolean, onFailed: () -> Unit) {
         starOverride.value = starred
         viewModelScope.launch {
-            val written = app.contacts.setStarred(contactId, starred)
-            starOverride.value = null
+            val written = starWrites.withLock { app.contacts.setStarred(contactId, starred) }
+            // The shown star follows the storage again only after the last tap's write
+            if (starOverride.value == starred && !starWrites.isLocked) starOverride.value = null
             if (!written) onFailed()
         }
     }

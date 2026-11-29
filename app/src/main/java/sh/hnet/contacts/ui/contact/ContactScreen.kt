@@ -164,11 +164,11 @@ fun ContactScreen(
         )
         when (val current = state) {
             // While it reads: the header the list already knew, at once; the details follow (SPEC §6.1, the owner: a loading screen on opening spoils it)
-            ContactState.Loading -> if (name != null) Header(name, lookupKey, photo, null, null, null, null) else Spacer(Modifier.fillMaxSize())
+            ContactState.Loading -> if (name != null) Header(name, lookupKey, photo, null, null, null) else Spacer(Modifier.fillMaxSize())
             ContactState.Gone -> EmptyState(R.drawable.ic_person_off, stringResource(R.string.msg_contact_gone)) {
                 Button(onClick = onBack) { Text(stringResource(R.string.button_back_to_list)) }
             }
-            is ContactState.Ready -> ContactContent(current.contact, photo, listState, viewModel, snackbars, messageScope, onOpenContact, onSearch, onDelete, onMoved, onJoin, ask)
+            is ContactState.Ready -> ContactContent(current.contact, listState, viewModel, snackbars, messageScope, onOpenContact, onSearch, onDelete, onMoved, onJoin, ask)
         }
     }
     // Edit (SPEC §6.1): a FAB as on the list; none for a contact only in read-only accounts
@@ -187,7 +187,6 @@ fun ContactScreen(
 @Composable
 private fun ContactContent(
     contact: ContactDetails,
-    hint: String?,
     listState: LazyListState,
     viewModel: ContactViewModel,
     snackbars: SnackbarHostState,
@@ -250,7 +249,7 @@ private fun ContactContent(
     }
 
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = WindowInsets.navigationBars.asPaddingValues()) {
-        item(key = "header") { Header(contact.name, contact.lookupKey, contact.photo, contact.nickname, contact.phonetic, contact.company, hint, contact.initials) }
+        item(key = "header") { Header(contact.name, contact.lookupKey, contact.photo, contact.nickname, contact.phonetic, contact.company, contact.initials) }
         if (contact.readOnly) {
             item(key = "read-only") { ReadOnlyCard(contact.sources) }
         }
@@ -344,10 +343,10 @@ private class QuickAction(@param:DrawableRes val icon: Int, val label: String, v
 
 /** The header (SPEC §6.2): the photo or letter avatar at 112 dp, the name, then nickname, phonetic name and company, each only when present. */
 @Composable
-internal fun Header(name: String, lookupKey: String, photo: String?, nickname: String?, phonetic: String?, company: String?, hint: String?, initials: String? = null) {
+internal fun Header(name: String, lookupKey: String, photo: String?, nickname: String?, phonetic: String?, company: String?, initials: String? = null) {
     val photoLabel = stringResource(R.string.content_description_photo, name)
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Avatar(name, lookupKey, photo, 112.dp, Modifier.semantics { if (photo != null) contentDescription = photoLabel }, hint = hint, initials = initials)
+        Avatar(name, lookupKey, photo, 112.dp, Modifier.semantics { if (photo != null) contentDescription = photoLabel }, initials = initials)
         Text(
             name,
             style = MaterialTheme.typography.headlineSmall,

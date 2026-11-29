@@ -24,6 +24,7 @@ import android.provider.ContactsContract.CommonDataKinds.StructuredPostal
 import android.provider.ContactsContract.CommonDataKinds.Website
 import android.telephony.PhoneNumberUtils
 import android.telephony.TelephonyManager
+import java.text.Normalizer
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -302,7 +303,8 @@ class ContactSource(private val context: Context) {
         )?.use { cursor ->
             while (cursor.moveToNext()) {
                 val list = fields.getOrPut(cursor.getLong(0)) { ArrayList() }
-                fun text(column: Int) = cursor.getString(column)?.trim()?.takeIf { it.isNotEmpty() }
+                // Composed (NFC): a name stored decomposed (from macOS or iCloud) kept its marks as characters of their own, so "zoe" didn't find "Zoë" (the code review of 29 Nov 2026)
+                fun text(column: Int) = cursor.getString(column)?.trim()?.takeIf { it.isNotEmpty() }?.let { Normalizer.normalize(it, Normalizer.Form.NFC) }
                 fun add(kind: MatchKind, column: Int) = text(column)?.let { list += SearchField(kind, it) }
                 when (cursor.getString(1)) {
                     StructuredName.CONTENT_ITEM_TYPE -> {
@@ -321,7 +323,7 @@ class ContactSource(private val context: Context) {
                 }
             }
         }
-        rows(settings, hidden).map { (row, shown) -> SearchContact(row, shown, fields[row.id].orEmpty()) }
+        rows(settings, hidden).map { (row, shown) -> SearchContact(row.copy(name = Normalizer.normalize(row.name, Normalizer.Form.NFC)), shown, fields[row.id].orEmpty()) }
     }
 
     /** The country calling code of the phone's region ("48"), for numbers typed with or without it (SPEC §5.2); null when unknown. */

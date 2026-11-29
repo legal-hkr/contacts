@@ -289,7 +289,7 @@ private fun Preview(contact: CardContact, photo: String?, region: String) {
     val company = contact.values[EditKind.COMPANY]?.firstOrNull()?.let { listOf(it.part("data1"), it.part("data4")).filter { p -> p.isNotEmpty() }.joinToString(", ") }?.ifEmpty { null }
     val phonetic = listOfNotNull(contact.name["data7"], contact.name["data9"]).joinToString(" ").ifEmpty { null }
     Column {
-        Header(contact.displayName, contact.displayName, photo, contact.values[EditKind.NICKNAME]?.firstOrNull()?.part("data1"), phonetic, company, null, Avatars.initials(contact.name["data2"], contact.name["data3"], LocalConfiguration.current.locales[0]))
+        Header(contact.displayName, contact.displayName, photo, contact.values[EditKind.NICKNAME]?.firstOrNull()?.part("data1"), phonetic, company, Avatars.initials(contact.name["data2"], contact.name["data3"], LocalConfiguration.current.locales[0]))
         val details = details(contact)
         for (kind in DetailKind.entries) {
             val values = details[kind] ?: continue

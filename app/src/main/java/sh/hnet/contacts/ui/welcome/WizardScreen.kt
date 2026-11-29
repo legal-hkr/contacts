@@ -40,6 +40,7 @@ import sh.hnet.contacts.R
 import sh.hnet.contacts.data.AccountInfo
 import sh.hnet.contacts.model.MessagingAccounts
 import sh.hnet.contacts.ui.accounts.AccountSwitchRow
+import sh.hnet.contacts.ui.accounts.accountRows
 import sh.hnet.contacts.ui.components.AppLogo
 import sh.hnet.contacts.ui.components.FormPage
 import sh.hnet.contacts.ui.components.RowIcon
@@ -186,11 +187,11 @@ private fun AccountsStep(step: String, restored: Boolean, onDone: () -> Unit) {
     }
     // Done waits for the setup above: leaving earlier cancelled it, and messaging apps' accounts stayed in the list with no default account set
     WizardStep(step, stringResource(R.string.title_accounts), stringResource(R.string.msg_wizard_accounts), stringResource(R.string.button_done), onDone, confirmEnabled = settled) {
-        val found = accounts.orEmpty()
+        val found = accountRows(accounts.orEmpty())
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            found.forEachIndexed { i, account ->
-                AccountSwitchRow(groupShapes(i, found.size), account, shown = account.account.key !in hidden, onShownChange = { shown ->
-                    scope.launch { app.preferences.setAccountShown(account.account.key, shown) }
+            found.forEachIndexed { i, row ->
+                AccountSwitchRow(groupShapes(i, found.size), row.info, shown = row.keys.none { it in hidden }, onShownChange = { shown ->
+                    scope.launch { row.keys.forEach { app.preferences.setAccountShown(it, shown) } }
                 })
             }
         }

@@ -4,6 +4,7 @@ package sh.hnet.contacts.ui.editor
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -44,6 +45,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.applyCanvas
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -186,8 +189,10 @@ private fun crop(bitmap: Bitmap, circlePx: Float, scale: Float, offset: Offset):
     val s = side.toInt().coerceAtMost(min(bitmap.width - x, bitmap.height - y)).coerceAtLeast(1)
     val square = Bitmap.createBitmap(bitmap, x, y, s, s)
     val scaled = square.scale(OUTPUT, OUTPUT)
+    // JPEG has no transparency: a logo's clear background would come out black (the code review of 29 Nov 2026)
+    val opaque = if (scaled.hasAlpha()) createBitmap(OUTPUT, OUTPUT).applyCanvas { drawColor(Color.WHITE); drawBitmap(scaled, 0f, 0f, null) } else scaled
     return ByteArrayOutputStream().use { out ->
-        scaled.compress(Bitmap.CompressFormat.JPEG, 90, out)
+        opaque.compress(Bitmap.CompressFormat.JPEG, 90, out)
         out.toByteArray()
     }
 }

@@ -74,8 +74,7 @@ object Duplicates {
         }.sortedBy { it.ids.first() }
     }
 
-    /** A name for comparing: lower case, diacritics and ł folded, spaces collapsed. */
-    fun foldName(name: String): String = buildString {
-        for (c in name.trim().lowercase()) append(if (c == 'ł') 'l' else java.text.Normalizer.normalize(c.toString(), java.text.Normalizer.Form.NFD).first())
-    }.replace(Regex("\\s+"), " ")
+    /** A name for comparing: lower case, diacritics and ł folded, spaces collapsed. The marks go after the whole name is decomposed, so a name stored decomposed (NFD) equals the composed one (the code review of 29 Nov 2026). */
+    fun foldName(name: String): String = java.text.Normalizer.normalize(name.trim().lowercase(), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "").replace('ł', 'l').replace(Regex("\\s+"), " ")
 }

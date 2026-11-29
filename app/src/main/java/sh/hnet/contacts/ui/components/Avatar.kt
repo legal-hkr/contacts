@@ -38,8 +38,24 @@ private object Photos {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
     }
 
+    /** For each photo ([identity]) the cache key of its largest reading, whatever its address and size. */
+    private val largest = HashMap<String, String>()
+
     /** A photo already in memory, without reading anything. */
     fun peek(address: String, px: Int): ImageBitmap? = cache.get("$address@$px")?.asImageBitmap()
+
+    /**
+     * The same photo in memory at any size, from its thumbnail's address or its full one: a stand-in
+     * while [load] reads it at the size wanted. The page asks at 112 dp while the list read it at its
+     * own size, often from the full photo's address, so [peek] alone missed and the page showed the
+     * letters first (found in Dialer's full review, 28 Nov 2026).
+     */
+    fun peekAny(address: String): ImageBitmap? = synchronized(largest) {
+        val id = identity(address)
+        val key = largest[id] ?: return null
+        // A reading the cache let go is forgotten here too, so the map doesn't outgrow the cache
+        cache.get(key) ?: run { largest.remove(id); null }
+    }?.asImageBitmap()
 
     suspend fun load(context: Context, address: String, px: Int): ImageBitmap? {
         val key = "$address@$px"
@@ -54,8 +70,20 @@ private object Photos {
             }
         } ?: return null
         cache.put(key, bitmap)
+        synchronized(largest) {
+            val id = identity(address)
+            val known = largest[id]?.let { cache.get(it) }
+            if (known == null || known.width * known.height <= bitmap.width * bitmap.height) largest[id] = key
+        }
         return bitmap.asImageBitmap()
     }
+
+    /**
+     * Which photo an address shows: the fragment [sh.hnet.contacts.data.ContactSource.photoAddress]
+     * adds (the photo's file and row ids), the same for its thumbnail and its full address and new
+     * when the photo is replaced; the address itself when it has none.
+     */
+    private fun identity(address: String): String = address.substringAfter('#', "").takeIf { it.isNotEmpty() && it != "." } ?: address
 }
 
 /** The contacts storage's thumbnail size (`DisplayPhoto.THUMBNAIL_MAX_DIM`, 96 px in AOSP): a photo shown larger is read from the full one. */
@@ -80,20 +108,20 @@ val AVATAR_PALETTE = listOf(
  * container roles when Settings › List says so. The letters are [initials] (given and family name,
  * the owner, 18 Nov 2026), else the name's first letter.
  *
- * @param hint A photo known to show the same image (the list's thumbnail while the page reads the large one), shown until [photo] is read
  * @param large The full photo of a list's [photo] (its thumbnail): read instead when the avatar is larger than the thumbnail, which would show blurred and blocky (the owner, 26 Nov 2026)
  */
 @Composable
-fun Avatar(name: String, lookupKey: String, photo: String?, size: Dp, modifier: Modifier = Modifier, hint: String? = null, initials: String? = null, large: String? = null) {
+fun Avatar(name: String, lookupKey: String, photo: String?, size: Dp, modifier: Modifier = Modifier, initials: String? = null, large: String? = null) {
     val context = LocalContext.current
     val px = with(LocalDensity.current) { size.roundToPx() }
     // The storage's thumbnail is at most THUMBNAIL_PX square: a larger avatar reads the full photo, scaled down as it is decoded
     val fromLarge = large != null && px > THUMBNAIL_PX
     val source = if (fromLarge) large else photo
-    val meanwhile = if (fromLarge) photo else hint
     // What is already in memory shows at once: no letter flashing before a photo read a moment ago
     // A full photo that can't be read falls back to the thumbnail, not to the letters (the code review of 27 Nov 2026)
-    val image by produceState(source?.let { Photos.peek(it, px) } ?: meanwhile?.let { Photos.peek(it, px) }, source, px) {
+    // Else the same photo read at another size or from its other address (the list's, on the page), until it is read at this size.
+    // Never another photo: a hint of the list's photo showed a removed or replaced one for a moment (the code review of 29 Nov 2026)
+    val image by produceState(source?.let { Photos.peek(it, px) ?: Photos.peekAny(it) }, source, px) {
         value = source?.let { Photos.load(context, it, px) } ?: if (fromLarge) photo?.let { Photos.load(context, it, px) } else null
     }
     val bitmap = image

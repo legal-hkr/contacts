@@ -124,6 +124,12 @@ object ContactList {
     }
 }
 
+/** Every contact in the list's order, without headers: the pickers' lists. A plain lowercase sort put Ł, Ś and Ż after Z (the code review of 29 Nov 2026). */
+fun ContactList.ordered(contacts: List<ContactRow>, locale: Locale): List<ContactRow> {
+    val collator = Collator.getInstance(locale).apply { strength = Collator.SECONDARY }
+    return contacts.sortedWith(compareBy<ContactRow, String>(collator) { it.sortName.trim() }.thenBy { it.id })
+}
+
 /** The favorites row (SPEC §4.3): the starred contacts in the list's order. */
 fun ContactList.favorites(contacts: List<ContactRow>, locale: Locale): List<ContactRow> {
     val collator = Collator.getInstance(locale).apply { strength = Collator.SECONDARY }

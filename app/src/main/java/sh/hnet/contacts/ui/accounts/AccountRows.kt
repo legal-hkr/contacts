@@ -57,6 +57,25 @@ fun AccountIcon(account: AccountInfo) {
     }
 }
 
+/** An account as one row, with the setting keys the row stands for. */
+class AccountRow(val info: AccountInfo, val keys: List<String>)
+
+/**
+ * The accounts as rows: entries without an account and the platform's local account are both "On
+ * this phone", one row in the first one's place with their count together (as the Accounts page;
+ * Export and the wizard listed it twice, the code review of 29 Nov 2026).
+ */
+fun accountRows(accounts: List<AccountInfo>): List<AccountRow> {
+    val locals = accounts.filter { it.local }
+    return accounts.mapNotNull { account ->
+        when {
+            !account.local -> AccountRow(account, listOf(account.account.key))
+            account === locals.first() -> AccountRow(account.copy(count = locals.sumOf { it.count }), locals.map { it.account.key })
+            else -> null
+        }
+    }
+}
+
 /** The account's name as rows show it: its own name, or "On this phone" for local contacts. */
 @Composable
 fun accountName(account: AccountInfo): String = if (account.local) stringResource(R.string.label_this_phone) else account.account.name

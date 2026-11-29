@@ -111,7 +111,8 @@ fun ContactsApp(asked: Screen? = null, onOpened: () -> Unit = {}) {
     LaunchedEffect(Unit) {
         val version = WhatsNew.takeUpdateNotice(appContext) ?: return@LaunchedEffect
         if (snackbars.showSnackbar(updatedTo.format(version), actionLabel = whatsNew, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
-            while (stack.size > 1) stack.removeAt(stack.lastIndex)
+            // An open editor stays under it, as under a widget's page (the code review of 29 Nov 2026)
+            if (stack.none { it is Screen.Editor }) while (stack.size > 1) stack.removeAt(stack.lastIndex)
             stack.add(Screen.Settings)
             stack.add(Screen.SettingsAbout)
             stack.add(Screen.SettingsWhatsNew)
@@ -199,7 +200,12 @@ fun ContactsApp(asked: Screen? = null, onOpened: () -> Unit = {}) {
     }
 
     val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
-    val open: (Screen) -> Unit = { stack.add(it) }
+    // A page already on top isn't opened again (a double tap on a row or a relation): Back seemed to do nothing (the code review of 29 Nov 2026)
+    val open: (Screen) -> Unit = { screen ->
+        val top = stack.lastOrNull()
+        val same = top == screen || (top is Screen.Contact && screen is Screen.Contact && screen.ask == null && top.lookupKey == screen.lookupKey)
+        if (!same) stack.add(screen)
+    }
 
     // vCard import (SPEC §10.1): the system picker; another file picked on the import page replaces it
     val pickVcard = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -216,23 +222,27 @@ fun ContactsApp(asked: Screen? = null, onOpened: () -> Unit = {}) {
     val undoImport = stringResource(R.string.button_undo_import)
     var importError by remember { mutableStateOf<Pair<ErrorDetails, List<Long>>?>(null) }
     val locale = LocalConfiguration.current.locales[0]
-    LaunchedEffect(Unit) {
-        app.imports.state.collect { state ->
-            if (state !is ImportJob.State.Finished) return@collect
-            app.imports.clear()
-            val outcome = state.outcome
-            stack.removeAll { it is Screen.Import }
-            val format = NumberFormat.getIntegerInstance(locale)
-            val count = format.format(outcome.rawContactIds.size)
-            when {
-                outcome.error != null -> messages.reportFailure(snackbars, importFailedText.format(count), outcome.error.toString(), show) { importError = it to outcome.rawContactIds }
-                outcome.opened != null -> open(Screen.Contact(outcome.opened.lookupKey, outcome.opened.contactId))
-                else -> messages.launch {
-                    snackbars.currentSnackbarData?.dismiss()
-                    val message = if (outcome.skipped > 0) importedSkippedText.format(count, outcome.accountLabel, format.format(outcome.skipped)) else importedText.format(count, outcome.accountLabel)
-                    // Undo takes away exactly what this import wrote
-                    if (snackbars.showSnackbar(message, actionLabel = undo, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
-                        runCatching { app.writer.delete(outcome.rawContactIds) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // Taken only while the app is on screen, as the rejections below: an outcome taken in the background spent its Undo unseen, and a second instance of the app (started for a shared file) could take the one its import page waited for (the code review of 29 Nov 2026)
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            app.imports.state.collect { state ->
+                if (state !is ImportJob.State.Finished) return@collect
+                app.imports.clear()
+                val outcome = state.outcome
+                stack.removeAll { it is Screen.Import }
+                val format = NumberFormat.getIntegerInstance(locale)
+                val count = format.format(outcome.rawContactIds.size)
+                when {
+                    outcome.error != null -> messages.reportFailure(snackbars, importFailedText.format(count), outcome.error.toString(), show) { importError = it to outcome.rawContactIds }
+                    outcome.opened != null -> open(Screen.Contact(outcome.opened.lookupKey, outcome.opened.contactId))
+                    else -> messages.launch {
+                        snackbars.currentSnackbarData?.dismiss()
+                        val message = if (outcome.skipped > 0) importedSkippedText.format(count, outcome.accountLabel, format.format(outcome.skipped)) else importedText.format(count, outcome.accountLabel)
+                        // Undo takes away exactly what this import wrote
+                        if (snackbars.showSnackbar(message, actionLabel = undo, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
+                            runCatching { app.writer.delete(outcome.rawContactIds) }
+                        }
                     }
                 }
             }
@@ -241,7 +251,6 @@ fun ContactsApp(asked: Screen? = null, onOpened: () -> Unit = {}) {
 
     // Changes and deletes an account's app took back after the editor or the Undo snackbar was gone (D3, D4), wherever the user is now
     // Taken only while the app is on screen: one that comes while it is away waits for it, so the snackbar isn't spent unseen
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             app.uploads.rejections.collect { rejection ->

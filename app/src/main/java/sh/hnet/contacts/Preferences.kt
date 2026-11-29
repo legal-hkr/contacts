@@ -1,22 +1,30 @@
 package sh.hnet.contacts
 
 import android.content.Context
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.Preferences as Stored
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import sh.hnet.contacts.model.ListSettings
 
-private val Context.settings by preferencesDataStore("settings")
+// A damaged file starts over with the defaults rather than taking the app down on every start (found in Dialer's full review, 28 Nov 2026)
+private val Context.settings by preferencesDataStore("settings", corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() })
 
 /** Choices the user made in the UI that outlive the process (app-private, not backed up by the system). Every stage adds its settings here. */
 class Preferences(private val context: Context) {
+    /** What the store holds; a file that can't be read reads as the defaults instead of failing every reader. */
+    private val stored: Flow<Stored> get() = context.settings.data.catch { emit(emptyPreferences()) }
+
     /** Settings › List (SPEC §13.2). */
-    val listSettings: Flow<ListSettings> = context.settings.data.map {
+    val listSettings: Flow<ListSettings> = stored.map {
         ListSettings(sortByLast = it[SORT_BY_LAST] ?: true, lastFirst = it[LAST_FIRST] ?: false, companyLine = it[COMPANY_LINE] ?: false, avatarColors = it[AVATAR_COLORS] ?: true)
     }.distinctUntilChanged()
 
@@ -33,7 +41,7 @@ class Preferences(private val context: Context) {
      * app's own setting, not the system's group visibility, so other apps are unaffected. An account
      * not in the set is shown.
      */
-    val hiddenAccounts: Flow<Set<String>> = context.settings.data.map { it[HIDDEN_ACCOUNTS] ?: emptySet() }.distinctUntilChanged()
+    val hiddenAccounts: Flow<Set<String>> = stored.map { it[HIDDEN_ACCOUNTS] ?: emptySet() }.distinctUntilChanged()
 
     suspend fun setAccountShown(key: String, shown: Boolean) = context.settings.edit {
         val hidden = it[HIDDEN_ACCOUNTS] ?: emptySet()
@@ -41,7 +49,7 @@ class Preferences(private val context: Context) {
     }
 
     /** Settings › Contacts (SPEC §13.3): the account new contacts are saved to, by [sh.hnet.contacts.model.AccountKey.key]; null before one was chosen. */
-    val defaultAccount: Flow<String?> = context.settings.data.map { it[DEFAULT_ACCOUNT] }.distinctUntilChanged()
+    val defaultAccount: Flow<String?> = stored.map { it[DEFAULT_ACCOUNT] }.distinctUntilChanged()
 
     suspend fun setDefaultAccount(key: String) = context.settings.edit { it[DEFAULT_ACCOUNT] = key }
 

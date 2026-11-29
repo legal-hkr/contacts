@@ -55,6 +55,7 @@ object VCardWriter {
         lines += "FN:${text(contact.displayName)}"
         if (n.values.any { it.isNotBlank() }) lines += "N:${np("data3")};${np("data2")};${np("data5")};${np("data4")};${np("data6")}"
         n["data7"]?.takeIf { it.isNotBlank() }?.let { lines += "X-PHONETIC-FIRST-NAME:${text(it.trim())}" }
+        n["data8"]?.takeIf { it.isNotBlank() }?.let { lines += "X-PHONETIC-MIDDLE-NAME:${text(it.trim())}" }
         n["data9"]?.takeIf { it.isNotBlank() }?.let { lines += "X-PHONETIC-LAST-NAME:${text(it.trim())}" }
         for (value in contact.values[EditKind.NICKNAME].orEmpty()) lines += "NICKNAME:${text(value.part("data1"))}"
         for (value in contact.values[EditKind.COMPANY].orEmpty()) {
@@ -62,7 +63,8 @@ object VCardWriter {
             if (value.part("data4").isNotEmpty()) lines += "TITLE:${text(value.part("data4"))}"
         }
         for (value in contact.values[EditKind.PHONE].orEmpty()) {
-            labeled("TEL${params(phoneType(value.type), value.isDefault)}:${text(value.part("data1"))}", value.label.takeIf { value.type == 0 })
+            // Rarer types have no vCard type: their names as labels, so the import knows them again (they came back as Other, the code review of 29 Nov 2026)
+            labeled("TEL${params(phoneType(value.type), value.isDefault)}:${text(value.part("data1"))}", if (value.type == 0) value.label else PHONE_LABELS[value.type])
         }
         for (value in contact.values[EditKind.EMAIL].orEmpty()) {
             labeled("EMAIL${params(emailType(value.type), value.isDefault)}:${text(value.part("data1"))}", value.label.takeIf { value.type == 0 })
@@ -75,6 +77,8 @@ object VCardWriter {
             // Blog, profile and FTP have no vCard type: their names as labels, so the import knows them again
             val label = when (value.type) {
                 0 -> value.label
+                // Homepage apart from Home, which TYPE=home stands for (Home came back as Homepage, the code review of 29 Nov 2026)
+                1 -> "Homepage"
                 2 -> "Blog"
                 3 -> "Profile"
                 6 -> "FTP"
@@ -83,12 +87,16 @@ object VCardWriter {
             labeled("URL${params(websiteType(value.type), false)}:${uri(value.part("data1"))}", label)
         }
         for (value in contact.values[EditKind.DATE].orEmpty()) {
-            val date = date(value.part("data1")) ?: continue
+            val stored = value.part("data1").trim()
+            // A date the app can't read ("1985", "circa 1800") goes as text rather than not at all: for local contacts the file is their only copy (the code review of 29 Nov 2026)
+            val date = date(stored)
+            if (date == null && stored.isEmpty()) continue
+            val tail = if (date != null) ":$date" else ";VALUE=text:${text(stored)}"
             when (value.type) {
-                3 -> lines += "BDAY:$date"
-                1 -> lines += "ANNIVERSARY:$date"
+                3 -> lines += "BDAY$tail"
+                1 -> lines += "ANNIVERSARY$tail"
                 // Other dates have no property in 4.0: Apple's, with the label (or "Other")
-                else -> labeled("X-ABDATE:$date", value.label ?: "Other")
+                else -> labeled("X-ABDATE$tail", value.label ?: "Other")
             }
         }
         for (value in contact.values[EditKind.RELATION].orEmpty()) {
@@ -160,9 +168,12 @@ object VCardWriter {
 
     private fun websiteType(type: Int): String? = when (type) {
         5 -> "work"
-        1, 4 -> "home"
+        4 -> "home"
         else -> null
     }
+
+    /** The storage's phone types without a vCard type, by the names `VCardReader.phoneLabel` reads back. */
+    private val PHONE_LABELS = mapOf(8 to "Callback", 10 to "Company main", 14 to "Radio", 15 to "Telex", 16 to "TTY", 19 to "Assistant", 20 to "MMS")
 
     /**
      * RFC 6350's relation types for the storage's (§6.6.6); those without an equal one go with the

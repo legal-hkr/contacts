@@ -49,7 +49,7 @@ object Search {
 
     /** Where [query] starts in [text] at the start of a word ([anywhere] for e-mails); null when it doesn't. */
     fun findText(text: String, query: String, anywhere: Boolean = false): IntRange? {
-        val q = query.trim()
+        val q = Normalizer.normalize(query.trim(), Normalizer.Form.NFC)
         if (q.isEmpty()) return null
         val exact = hasMarks(q)
         val haystack = if (exact) text.lowercase(Locale.ROOT) else fold(text)

@@ -78,7 +78,8 @@ object Backup {
     /** Checks [text] in order: JSON at all, our format, a version we read, then the content. */
     fun check(text: String): BackupCheck {
         val root = try {
-            json.parseToJsonElement(text).jsonObject
+            // A byte order mark from an editor the file was saved again in isn't JSON's (the code review of 29 Nov 2026)
+            json.parseToJsonElement(text.removePrefix("\uFEFF")).jsonObject
         } catch (e: SerializationException) {
             return BackupCheck.NotOurs(e.message ?: "Not JSON")
         } catch (e: IllegalArgumentException) {

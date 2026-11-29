@@ -40,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,14 +48,18 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 import sh.hnet.contacts.ContactsApplication
 import sh.hnet.contacts.R
+import sh.hnet.contacts.model.ContactList
 import sh.hnet.contacts.model.ContactWidgetPlan.SmallButton
 import sh.hnet.contacts.model.ListSettings
 import sh.hnet.contacts.model.Search
 import sh.hnet.contacts.model.SearchContact
 import sh.hnet.contacts.model.SearchResult
+import sh.hnet.contacts.model.ordered
 import sh.hnet.contacts.ui.components.Avatar
 import sh.hnet.contacts.ui.components.FormPage
 import sh.hnet.contacts.ui.components.LocalAvatarColors
@@ -217,10 +222,14 @@ private fun Picker(onBack: () -> Unit, onPick: (String, Long) -> Unit) {
     val field = rememberTextFieldState()
     val hidden by app.preferences.hiddenAccounts.collectAsStateWithLifecycle(emptySet())
     val index by produceState<List<SearchContact>>(emptyList(), hidden) { value = runCatching { app.contacts.searchIndex(ListSettings(), hidden) }.getOrDefault(emptyList()).filter { it.shown } }
-    val results by produceState<List<SearchResult>>(emptyList(), index) {
+    val locale = LocalConfiguration.current.locales[0]
+    // Off the main thread, as the list's search: every keystroke goes through the whole index
+    val results by produceState<List<SearchResult>>(emptyList(), index, locale) {
         snapshotFlow { field.text.toString() }.collectLatest { text ->
-            value = if (text.isBlank()) index.sortedBy { it.row.sortName.lowercase() }.map { SearchResult(it.row, true, null, it.row.name, null) }
-            else Search.find(index, text, app.contacts.countryCode(), all = false)
+            value = withContext(Dispatchers.Default) {
+                if (text.isBlank()) ContactList.ordered(index.map { it.row }, locale).map { SearchResult(it, true, null, it.name, null) }
+                else Search.find(index, text, app.contacts.countryCode(), all = false)
+            }
         }
     }
     Column(Modifier.fillMaxSize().imePadding()) {

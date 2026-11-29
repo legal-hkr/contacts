@@ -27,6 +27,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -47,9 +48,14 @@ import sh.hnet.contacts.ui.components.groupShapes
  * @param name The one contact's name, for the title; null for several
  */
 @Composable
-fun MoveDialog(contacts: List<Long>?, name: String?, targets: List<AccountInfo>, onMoved: (Moved, String) -> Unit, onDismiss: () -> Unit) {
+fun MoveDialog(contacts: List<Long>?, name: String?, accounts: List<AccountInfo>, onMoved: (Moved, String) -> Unit, onDismiss: () -> Unit) {
     val app = LocalContext.current.applicationContext as ContactsApplication
-    var chosen by remember { mutableStateOf(targets.firstOrNull()) }
+    val defaultAccount by app.preferences.defaultAccount.collectAsStateWithLifecycle(null)
+    // The default first (the code review of 29 Nov 2026: the list kept the accounts' own order and the first one was chosen)
+    val targets = remember(accounts, defaultAccount) { accounts.sortedBy { it.account.key != defaultAccount } }
+    var chosen by remember { mutableStateOf<AccountInfo?>(null) }
+    val selected = chosen ?: targets.firstOrNull()
+    val thisPhone = stringResource(R.string.label_this_phone)
     var busy by remember { mutableStateOf(false) }
     var count by remember { mutableStateOf<Int?>(contacts?.size) }
     if (count == null) {
@@ -65,22 +71,23 @@ fun MoveDialog(contacts: List<Long>?, name: String?, targets: List<AccountInfo>,
                 Text(stringResource(if (name != null) R.string.msg_move_contact else R.string.msg_move_contacts))
                 Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     targets.forEachIndexed { index, target ->
-                        SettingsRadioRow(groupShapes(index, targets.size), accountName(target), selected = target == chosen, onSelect = { if (!busy) chosen = target }, supporting = target.app)
+                        SettingsRadioRow(groupShapes(index, targets.size), accountName(target), selected = target == selected, onSelect = { if (!busy) chosen = target }, supporting = target.app)
                     }
                 }
             }
         },
         confirmButton = {
-            DialogConfirmButton(enabled = chosen != null && !busy, onClick = {
-                val target = chosen ?: return@DialogConfirmButton
+            DialogConfirmButton(enabled = selected != null && !busy, onClick = {
+                val target = selected ?: return@DialogConfirmButton
                 busy = true
                 // In the app's scope: a dialog gone midway (the activity recreated by a theme or language change) would cancel the move after the copies were written, and with onMoved never called the old entries stayed beside them with no Undo
                 app.appScope.launch {
                     val ids = contacts ?: app.writer.localContacts()
-                    val moved = app.writer.move(ids, target.account)
+                    val moved = app.writer.move(ids, target.account, localOnly = contacts == null)
                     withContext(Dispatchers.Main) {
                         busy = false
-                        onMoved(moved, target.account.name)
+                        // "On this phone" by its name, not the storage's empty one (the code review of 29 Nov 2026: "Contact moved: Jan ()")
+                        onMoved(moved, if (target.local) thisPhone else target.account.name)
                     }
                 }
             }) {

@@ -33,7 +33,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -104,8 +107,11 @@ fun DuplicatesScreen(onBack: () -> Unit, onReview: (DupGroup) -> Unit, onJoinAll
             }
             items(groups, key = { it.key }) { group -> GroupCard(group, rows) { onReview(group) } }
         }
+        // Once per set of groups: they stay on screen until the suggestions are worked out again (2 s), and a second tap joined them again, leaving an Undo that undid nothing
+        var joining by remember(groups) { mutableStateOf(false) }
         Button(
-            onClick = { onJoinAll(groups) },
+            onClick = { joining = true; onJoinAll(groups) },
+            enabled = !joining,
             modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp).height(56.dp),
         ) {
             Icon(painterResource(R.drawable.ic_call_merge), contentDescription = null, modifier = Modifier.size(18.dp))
