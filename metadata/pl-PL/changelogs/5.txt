@@ -1,0 +1,9 @@
+v0.2.3
+
+Zmiany:
+- Numery różniące się tylko początkiem (np. amerykańskie z różnych stref) oraz centrala i jej numer wewnętrzny są osobnymi numerami na stronie kontaktu, w edytorze i w duplikatach
+- Numer z pauzami wygląda tak, jak go zapisano, bez dopisanego „ext.”
+- Zdjęcia kontaktów wybiera Galeria, jeśli jest zainstalowana
+- „Nowy kontakt” i „Edytuj” to przyciski z podpisem na środku u dołu
+- Ikony są wypełnione, jak w nowszych aplikacjach Androida
+- Zaktualizowane narzędzia do budowania

@@ -1,0 +1,9 @@
+v0.2.3
+
+Changes:
+- Numbers that only end the same way (such as US numbers with different area codes) and a switchboard with its direct line are now separate numbers on the contact page, in the editor and in duplicate suggestions
+- A number with pauses is shown as stored, without an added “ext.”
+- Contact photos are picked in Gallery when it’s installed
+- “New contact” and “Edit” are now labeled buttons at the bottom center
+- Icons are now filled, as in newer Android apps
+- Updated build tools
