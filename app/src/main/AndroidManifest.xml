@@ -8,6 +8,8 @@
 
     <!-- The apps that sync contacts (DAVx⁵), seen by the app: without them the system leaves their sync adapters out of getSyncAdapterTypes(), so their accounts counted as read-only and new contacts could go only to the phone, and their accounts had no app name or icon (package visibility, as Calendar's) -->
     <queries>
+        <!-- The contact's photo picked in the family's Gallery when it is there (its picker, as in the rest of the family) -->
+        <package android:name="sh.hnet.gallery" />
         <intent>
             <action android:name="android.accounts.AccountAuthenticator" />
         </intent>

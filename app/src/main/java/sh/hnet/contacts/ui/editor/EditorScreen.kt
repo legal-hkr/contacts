@@ -140,6 +140,13 @@ fun EditorScreen(
     LaunchedEffect(viewModel.uploading) { if (viewModel.uploading) focus.clearFocus() }
     BackHandler(enabled = viewModel.cropping == null) { close() }
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) viewModel.cropping = CropSource.Address(uri) }
+    // Gallery's picker when Gallery is there (the owner, 1 Dec 2026: as in the rest of the family), the system's photo picker otherwise
+    val pickInGallery = rememberLauncherForActivityResult(PickInGallery()) { uri -> if (uri != null) viewModel.cropping = CropSource.Address(uri) }
+    val context = LocalContext.current
+    val pickAnyPhoto: () -> Unit = {
+        val inGallery = PickInGallery.offered(context) && runCatching { pickInGallery.launch(Unit) }.isSuccess
+        if (!inGallery) pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         val empty = stringResource(R.string.desc_save_disabled)
@@ -176,7 +183,7 @@ fun EditorScreen(
                 Box(Modifier.fillMaxSize()) {
                     Form(
                         viewModel,
-                        onPickPhoto = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        onPickPhoto = pickAnyPhoto,
                         onEditPhoto = {
                             // The photo as it is now: a crop made in this form, else the stored one
                             viewModel.cropping = (viewModel.photo as? PhotoChange.Set)?.let { CropSource.Bytes(it.jpeg) } ?: viewModel.storedPhoto?.let { CropSource.Address(it.substringBefore('#').toUri()) }
