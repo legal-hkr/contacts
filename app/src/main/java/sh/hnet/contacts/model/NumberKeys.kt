@@ -30,9 +30,9 @@ object NumberKeys {
     private val util: PhoneNumberUtil by lazy { PhoneNumberUtil.getInstance() }
 
     /**
-     * A number's keys, without what follows a pause, a wait or an extension ("+48 22 123 45 67,,12" is "+48 22 123 45 67"). [national]: written without its country code, so the country it was read in is the app's guess; [code] the country code of a valid one.
+     * A number's keys, without what follows a pause, a wait or an extension ("+48 22 123 45 67,,12" is "+48 22 123 45 67"), as Dialer finds a caller by them. [national]: written without its country code, so the country it was read in is the app's guess; [code] the country code of a valid one; [digits] those of the dialed part as written; [tail] what follows it in one notation ([postDial]), which Contacts compares too: a switchboard and its direct line are two numbers of a contact (the code review of 1 Dec 2026).
      */
-    data class Keys(val key: String, val loose: String, val national: Boolean = false, val code: Int = 0) {
+    data class Keys(val key: String, val loose: String, val national: Boolean = false, val code: Int = 0, val digits: String = "", val tail: String = "") {
         /** [key] is the E.164 of a valid number. */
         val exact: Boolean get() = key.startsWith('+')
     }
@@ -52,7 +52,7 @@ object NumberKeys {
         val loose = if (digits.length > NATIONAL_DIGITS) digits.takeLast(NATIONAL_DIGITS) else digits
         // A code (*100#) is never a number of someone's
         val valid = if (network.any { it == '*' || it == '#' }) null else valid(network, region, home)
-        val keys = valid ?: Keys(loose, loose)
+        val keys = (valid ?: Keys(loose, loose)).copy(digits = digits, tail = postDial(number))
         synchronized(cache) { cache[id] = keys }
         return keys
     }
@@ -63,23 +63,34 @@ object NumberKeys {
     fun same(a: String, b: String): Boolean {
         val x = of(a)
         val y = of(b)
-        if (x.loose.isEmpty() || y.loose.isEmpty()) return false
+        if (x.loose.isEmpty() || y.loose.isEmpty() || x.tail != y.tail) return false
         if (x.loose.length < MIN_DIGITS || y.loose.length < MIN_DIGITS) return x.loose == y.loose
         if (x.exact && y.exact) return x.key == y.key || (x.loose == y.loose && misread(x, y))
+        if (x.exact) return x.loose == y.loose && written(x, y)
+        if (y.exact) return x.loose == y.loose && written(y, x)
         return x.loose == y.loose
+    }
+
+    /**
+     * Whether [other], which can't be read, is [valid] written some other way: its digits end the E.164's or the other way round ("609111222" and "0048609111222" are +48 609 111 222). Not just the same last digits: "(312) 736-5000" isn't +1 212 736 5000 (the code review of 1 Dec 2026: the editor would have joined them into one value and a change of it written over both).
+     */
+    private fun written(valid: Keys, other: Keys): Boolean {
+        val e164 = valid.key.drop(1)
+        return e164.endsWith(other.digits) || other.digits.endsWith(e164)
     }
 
     /** Two valid numbers with the same last digits whose countries differ where one was only guessed: the same number read in the wrong country. */
     private fun misread(a: Keys, b: Keys): Boolean = a.code != b.code && (a.national || b.national)
 
     /**
-     * A key for each of [numbers] (a contact's, the editor's), for showing a number kept by two joined entries once: the E.164 of a valid one; a number that can't be read takes its contact's only valid number with its last digits, else its last digits; a number without digits is itself.
+     * A key for each of [numbers] (a contact's, the editor's), for showing a number kept by two joined entries once: the E.164 of a valid one; a number that can't be read takes its contact's only valid number it is written of ([written]), else its last digits; a number without digits is itself. What follows a pause or an extension is part of it: the editor writes a change of a value to every entry it groups, so a switchboard and its direct line grouped as one would have lost the line.
      */
     fun keyer(numbers: Collection<String>): (String) -> String {
-        val exactByLoose = numbers.map(::of).filter { it.exact }.groupBy({ it.loose }, { it.key }).mapValues { it.value.toSet() }
+        val exact = numbers.map(::of).filter { it.exact }.distinctBy { it.key }
         return { number ->
             val keys = of(number)
-            (if (keys.exact) keys.key else exactByLoose[keys.loose]?.singleOrNull() ?: keys.key).ifEmpty { number.trim() }
+            val key = if (keys.exact) keys.key else exact.filter { it.loose == keys.loose && written(it, keys) }.singleOrNull()?.key ?: keys.key
+            if (key.isEmpty()) number.trim() else key + keys.tail
         }
     }
 
@@ -88,10 +99,32 @@ object NumberKeys {
      */
     fun network(number: String): String {
         if ('@' in number) return number.trim()
-        val cut = number.indexOfFirst { it == ',' || it == ';' }.let { if (it < 0) number else number.substring(0, it) }
-        val ext = EXTENSION.find(cut)?.range?.first ?: cut.length
-        return PhoneNumberUtil.convertAlphaCharactersInNumber(cut.substring(0, ext)).trim()
+        return PhoneNumberUtil.convertAlphaCharactersInNumber(number.substring(0, dialedEnd(number))).trim()
     }
+
+    /** Where [number]'s dialed part ends: at its first `,` or `;`, or before an extension ([EXTENSION]). */
+    private fun dialedEnd(number: String): Int {
+        val cut = number.indexOfFirst { it == ',' || it == ';' }.let { if (it < 0) number.length else it }
+        return EXTENSION.find(number.substring(0, cut))?.range?.first ?: cut
+    }
+
+    /**
+     * What [number] dials after its dialed part, in one notation: digits, `*` and `#` as they are, a pause (`,`, `p`) as `,`, a wait (`;`, `w`) as `;`, an extension word as `x`; spaces and dots dropped ("ext. 12" and "x12" are "x12", ",,12" and "pp12" are ",,12"). Empty for none and for a SIP address.
+     */
+    fun postDial(number: String): String {
+        if ('@' in number) return ""
+        val rest = EXTENSION_WORD.replace(number.substring(dialedEnd(number)), "x")
+        return buildString {
+            for (c in rest) when {
+                c in '0'..'9' || c == '*' || c == '#' || c == 'x' -> append(c)
+                c == ',' || c == 'p' || c == 'P' -> append(',')
+                c == ';' || c == 'w' || c == 'W' -> append(';')
+            }
+        }
+    }
+
+    /** An extension word, longest first, so that "wew" isn't read as a wait. */
+    private val EXTENSION_WORD = Regex("(?i)(?:extension|ext|wew|x)\\.?")
 
     /** "p", "w" after a digit; an extension word after a digit and before one. */
     private val EXTENSION = Regex("(?i)(?<=[0-9])\\s*(?:[pw](?![a-z])|(?:x|ext|extension|wew)\\.?\\s*(?=[0-9]))")

@@ -40,6 +40,8 @@ class NumberKeysTest {
             val international = util.format(example, PhoneNumberUtil.PhoneNumberFormat.INTERNATIONAL)
             assertEquals(region, NumberKeys.of(international).key, NumberKeys.of(national).key)
             assertTrue(region, NumberKeys.same(international, national))
+            // The duplicate search meets them too, though their last digits differ (the code review of 1 Dec 2026)
+            assertEquals(region, 1, Duplicates.find(listOf(dup(1, international), dup(2, national)), emptySet()).size)
         }
     }
 
@@ -127,6 +129,33 @@ class NumberKeysTest {
         NumberKeys.region = "PL"
         val office = (1L..11L).map { dup(it, "+48 22 123 45 67") }
         assertTrue(Duplicates.find(office, emptySet()).isEmpty())
+    }
+
+    @Test
+    fun aSwitchboardAndItsDirectLineAreTwoNumbersOfAContact() {
+        // The code review of 1 Dec 2026: once one value in the editor, so a change of it wrote over the direct line
+        NumberKeys.region = "PL"
+        val values = listOf(phone("+48 22 123 45 67", raw = 1), phone("+48 22 123 45 67,,12", raw = 1), phone("22 123 45 67,,12", raw = 2))
+        assertEquals(listOf("+48 22 123 45 67", "+48 22 123 45 67,,12"), Details.distinct(values, listOf(1, 2), NumberKeys.keyer(values.map { it.value })).map { it.value })
+        assertFalse(NumberKeys.same("+48 22 123 45 67", "+48 22 123 45 67,,12"))
+        // One extension in any notation is one number
+        assertTrue(NumberKeys.same("22 123 45 67 ext. 12", "+48221234567 x12"))
+        assertTrue(NumberKeys.same("+48 22 123 45 67 wew. 12", "22 123 45 67x12"))
+        assertTrue(NumberKeys.same("+48 22 123 45 67;99", "221234567w99"))
+        // Two people of one office with their own lines are no duplicates
+        assertTrue(Duplicates.find(listOf(dup(1, "+48 22 123 45 67,,12"), dup(2, "+48 22 123 45 67,,13")), emptySet()).isEmpty())
+    }
+
+    @Test
+    fun aNumberThatCantBeReadIsNoValidOneThatOnlyEndsAlike() {
+        // A US number without +1 on a Polish SIM can't be read; it isn't +1 212 736 5000, though both end in 127365000
+        NumberKeys.region = "PL"
+        assertFalse(NumberKeys.of("(312) 736-5000").exact)
+        assertFalse(NumberKeys.same("(312) 736-5000", "+1 212 736 5000"))
+        val values = listOf(phone("+1 212 736 5000", raw = 1), phone("(312) 736-5000", raw = 2))
+        assertEquals(2, Details.distinct(values, listOf(1, 2), NumberKeys.keyer(values.map { it.value })).size)
+        // Written with its code in another way it still is
+        assertTrue(NumberKeys.same("0048 609 111 222", "+48 609 111 222"))
     }
 
     @Test

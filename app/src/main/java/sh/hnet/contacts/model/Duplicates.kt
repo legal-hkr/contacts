@@ -80,8 +80,10 @@ object Duplicates {
     private fun sameNumbers(contacts: List<DupContact>, link: (Long, Long) -> Unit) {
         val byLoose = HashMap<String, MutableList<Pair<String, Long>>>()
         for (contact in contacts) for (number in contact.numbers) {
-            val loose = NumberKeys.of(number).loose
-            if (loose.length >= MIN_DIGITS) byLoose.getOrPut(loose) { ArrayList() } += number to contact.id
+            val keys = NumberKeys.of(number)
+            if (keys.loose.length >= MIN_DIGITS) byLoose.getOrPut(keys.loose) { ArrayList() } += number to contact.id
+            // A short national number (Denmark's eight digits) has other last digits with its code than without: met by its E.164 too (the code review of 1 Dec 2026)
+            if (keys.exact) byLoose.getOrPut(keys.key) { ArrayList() } += number to contact.id
         }
         for (sharing in byLoose.values) {
             if (sharing.size < 2 || sharing.map { it.second }.distinct().size > MAX_GROUP * 2) continue

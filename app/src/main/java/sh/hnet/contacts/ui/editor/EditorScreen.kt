@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -329,7 +330,8 @@ private fun UploadCard(viewModel: EditorViewModel, onKeep: () -> Unit, onDiscard
                 Text(stringResource(if (viewModel.rejectedKept) R.string.msg_upload_rejected_kept else R.string.msg_upload_rejected, rejected), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
             }
             // A pair on a card, as the duplicates card's (decisions-m3 item 7), in the error roles of the card (the owner, 1 Dec 2026): putting off outlined in onErrorContainer, the main action on error – errorContainer itself is the card's color
-            Row(Modifier.align(Alignment.End).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Flowing (the code review of 1 Dec 2026): the two longer labels with their outlined and tonal padding don't fit side by side on a 360 dp card
+            FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = onDiscard,
                     enabled = !viewModel.saving,
