@@ -34,11 +34,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
@@ -319,9 +321,18 @@ private fun UploadCard(viewModel: EditorViewModel, onKeep: () -> Unit, onDiscard
                 Icon(painterResource(R.drawable.ic_sync_problem), contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
                 Text(stringResource(if (viewModel.rejectedKept) R.string.msg_upload_rejected_kept else R.string.msg_upload_rejected, rejected), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
             }
-            Row(Modifier.align(Alignment.End)) {
-                TextButton(onClick = onDiscard, enabled = !viewModel.saving) { Text(stringResource(R.string.button_discard_changes)) }
-                TextButton(onClick = onKeep, enabled = !viewModel.saving) { Text(stringResource(R.string.button_save_on_phone)) }
+            // A pair on a card, as the duplicates card's (decisions-m3 item 7), in the error roles of the card (the owner, 1 Dec 2026): putting off outlined in onErrorContainer, the main action on error – errorContainer itself is the card's color
+            Row(Modifier.align(Alignment.End).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onDiscard,
+                    enabled = !viewModel.saving,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),
+                ) { Text(stringResource(R.string.button_discard_changes)) }
+                FilledTonalButton(
+                    onClick = onKeep,
+                    enabled = !viewModel.saving,
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+                ) { Text(stringResource(R.string.button_save_on_phone)) }
             }
         }
     }
