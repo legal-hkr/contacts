@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -69,6 +70,7 @@ import sh.hnet.contacts.ui.components.ContactsAccess
 import sh.hnet.contacts.ui.components.ErrorDetails
 import sh.hnet.contacts.ui.components.ErrorDetailsDialog
 import sh.hnet.contacts.ui.components.LocalAvatarColors
+import sh.hnet.contacts.ui.components.LocalSnackbarLift
 import sh.hnet.contacts.ui.components.reportFailure
 import sh.hnet.contacts.ui.contact.Action
 import sh.hnet.contacts.ui.contact.ContactScreen
@@ -103,6 +105,10 @@ fun ContactsApp(asked: Screen? = null, onOpened: () -> Unit = {}) {
     val activity = LocalActivity.current
     val stack = rememberNavBackStack(Screen.Contacts)
     val snackbars = remember { SnackbarHostState() }
+    // A showing snackbar's height, which a page's main action rises by (as Dialer's; decisions-m3 item 9)
+    val density = LocalDensity.current
+    var snackbarHeight by remember { mutableStateOf(0.dp) }
+    val snackbarLift = if (snackbars.currentSnackbarData != null) snackbarHeight else 0.dp
 
     // After an update, once: "Updated to x.y.z" with What's new (as ComfyChair, Music, Clock and News)
     val updatedTo = stringResource(R.string.whats_new_updated_snackbar)
@@ -268,7 +274,7 @@ fun ContactsApp(asked: Screen? = null, onOpened: () -> Unit = {}) {
     }
 
     val listSettings by app.preferences.listSettings.collectAsStateWithLifecycle(ListSettings())
-    CompositionLocalProvider(LocalAvatarColors provides listSettings.avatarColors) {
+    CompositionLocalProvider(LocalAvatarColors provides listSettings.avatarColors, LocalSnackbarLift provides snackbarLift) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Box(Modifier.fillMaxSize()) {
             NavDisplay(
@@ -454,7 +460,7 @@ fun ContactsApp(asked: Screen? = null, onOpened: () -> Unit = {}) {
             }
             // One host for every page, above the system's navigation area
             SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) { data ->
-                Snackbar(data, shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.padding(horizontal = 12.dp))
+                Snackbar(data, shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.padding(horizontal = 12.dp).onSizeChanged { snackbarHeight = with(density) { it.height.toDp() } })
             }
         }
     }

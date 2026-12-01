@@ -110,7 +110,7 @@ fun SelectionToolbar(
         modifier = modifier,
     ) {
         TooltipIconButton(
-            if (allStarred) R.drawable.ic_star_filled else R.drawable.ic_star,
+            if (allStarred) R.drawable.ic_star else R.drawable.ic_star_outlined,
             stringResource(if (allStarred) R.string.tooltip_unstar else R.string.tooltip_star),
             {
                 // The selection ends, so the stars show at once in the favorites row (the owner, 17 Nov 2026; the SPEC kept it)

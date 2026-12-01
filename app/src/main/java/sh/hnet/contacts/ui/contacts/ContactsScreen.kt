@@ -35,7 +35,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
@@ -82,9 +81,12 @@ import sh.hnet.contacts.ui.components.Avatar
 import sh.hnet.contacts.ui.components.ContactsAccess
 import sh.hnet.contacts.ui.components.EmptyState
 import sh.hnet.contacts.ui.components.FastScroller
+import sh.hnet.contacts.ui.components.MAIN_ACTION_CLEARANCE
+import sh.hnet.contacts.ui.components.MainActionButton
 import sh.hnet.contacts.ui.components.RowIcon
 import sh.hnet.contacts.ui.components.TooltipIconButton
 import sh.hnet.contacts.ui.components.groupShapes
+import sh.hnet.contacts.ui.components.mainActionPlace
 import sh.hnet.contacts.ui.components.onTouchDown
 import sh.hnet.contacts.ui.components.rememberContactsAccessAsk
 import sh.hnet.contacts.ui.components.settingsRowColors
@@ -183,11 +185,10 @@ fun ContactsScreen(
             visible = fab,
             enter = scaleIn(),
             exit = scaleOut(),
-            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+            // A pill with its words, centred, above a showing snackbar (the owner, 1 Dec 2026; decisions-m3 item 9)
+            modifier = Modifier.align(Alignment.BottomCenter).mainActionPlace(),
         ) {
-            FloatingActionButton(onClick = onNewContact, containerColor = MaterialTheme.colorScheme.primaryContainer) {
-                Icon(painterResource(R.drawable.ic_person_add), contentDescription = stringResource(R.string.content_description_new_contact))
-            }
+            MainActionButton(R.drawable.ic_person_add, stringResource(R.string.title_new_contact), onClick = onNewContact)
         }
         if (selection.active) {
             SelectionToolbar(
@@ -325,8 +326,8 @@ private fun ContactList(state: ListState.Ready, selection: Selection, onOpenCont
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            // Room for the selection's toolbar under the last row
-            contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + if (selection.active) 88.dp else 0.dp),
+            // Room under the last row for New contact's pill, or while selecting for the selection's toolbar (both 88 dp)
+            contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + MAIN_ACTION_CLEARANCE),
         ) {
             // Favorites leave the list while selecting (SPEC §4.7)
             if (favorites && !selection.active) {

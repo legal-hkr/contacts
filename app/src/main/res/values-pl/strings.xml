@@ -28,7 +28,6 @@
     <string name="tooltip_unstar">Usuń z ulubionych</string>
 
     <!-- Editor -->
-    <string name="content_description_new_contact">Nowy kontakt</string>
     <string name="button_new_contact">Nowy kontakt</string>
     <string name="tooltip_edit">Edytuj</string>
     <string name="title_new_contact">Nowy kontakt</string>

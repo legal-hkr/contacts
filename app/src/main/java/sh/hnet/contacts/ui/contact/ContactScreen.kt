@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,7 +40,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -102,9 +100,12 @@ import sh.hnet.contacts.ui.components.DestructiveButton
 import sh.hnet.contacts.ui.components.DialogConfirmButton
 import sh.hnet.contacts.ui.components.DialogDismissButton
 import sh.hnet.contacts.ui.components.EmptyState
+import sh.hnet.contacts.ui.components.MAIN_ACTION_CLEARANCE
+import sh.hnet.contacts.ui.components.MainActionButton
 import sh.hnet.contacts.ui.components.RowIcon
 import sh.hnet.contacts.ui.components.TooltipIconButton
 import sh.hnet.contacts.ui.components.groupShapes
+import sh.hnet.contacts.ui.components.mainActionPlace
 import sh.hnet.contacts.ui.components.settingsRowColors
 
 /**
@@ -150,7 +151,7 @@ fun ContactScreen(
             actions = {
                 if (contact != null) {
                     TooltipIconButton(
-                        if (contact.starred) R.drawable.ic_star_filled else R.drawable.ic_star,
+                        if (contact.starred) R.drawable.ic_star else R.drawable.ic_star_outlined,
                         stringResource(if (contact.starred) R.string.tooltip_unstar else R.string.tooltip_star),
                         onClick = {
                             viewModel.setStarred(!contact.starred) {
@@ -171,15 +172,9 @@ fun ContactScreen(
             is ContactState.Ready -> ContactContent(current.contact, listState, viewModel, snackbars, messageScope, onOpenContact, onSearch, onDelete, onMoved, onJoin, ask)
         }
     }
-    // Edit (SPEC §6.1): a FAB as on the list; none for a contact only in read-only accounts
+    // Edit (SPEC §6.1): the page's main action as on the list, a pill with its words (the owner, 1 Dec 2026; decisions-m3 item 9); none for a contact only in read-only accounts
     if (contact != null && !contact.readOnly) {
-        FloatingActionButton(
-            onClick = { onEdit(contact.id, contact.lookupKey) },
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
-        ) {
-            Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.tooltip_edit))
-        }
+        MainActionButton(R.drawable.ic_edit, stringResource(R.string.tooltip_edit), onClick = { onEdit(contact.id, contact.lookupKey) }, modifier = Modifier.align(Alignment.BottomCenter).mainActionPlace())
     }
     }
 }
@@ -296,8 +291,8 @@ private fun ContactContent(
         }
         item(key = "sources") { Sources(contact.sources) }
         item(key = "actions-group") { Actions(contact, snackbars, messageScope, onDelete, onMoved, onJoin) }
-        // Room under the last group for the FAB
-        item(key = "end") { Spacer(Modifier.height(88.dp)) }
+        // Room under the last group for the pill
+        item(key = "end") { Spacer(Modifier.height(MAIN_ACTION_CLEARANCE)) }
     }
 
     choosing?.let { choice ->
