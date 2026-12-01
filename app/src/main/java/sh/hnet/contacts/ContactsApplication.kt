@@ -1,6 +1,8 @@
 package sh.hnet.contacts
 
 import android.app.Application
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.SystemClock
 import androidx.core.content.edit
 import kotlinx.coroutines.CancellationException
@@ -31,6 +33,7 @@ import sh.hnet.contacts.data.UploadWatch
 import sh.hnet.contacts.model.ContactDetails
 import sh.hnet.contacts.model.DupGroup
 import sh.hnet.contacts.model.Duplicates
+import sh.hnet.contacts.model.NumberKeys
 import sh.hnet.contacts.widget.Widgets
 
 class ContactsApplication : Application() {
@@ -131,6 +134,9 @@ class ContactsApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // The regions the numbers' keys read national numbers in (as Dialer's), before anything compares numbers
+        NumberKeys.homeRegion = systemRegion()
+        NumberKeys.region = contacts.keyRegion()
         // The account apps and sync adapters, read while the list loads rather than when the first contact opens
         appScope.launch(Dispatchers.IO) {
             contacts.warmUp()
@@ -140,4 +146,14 @@ class ContactsApplication : Application() {
         // A widget placed before an update of the app, or access given or taken while it was closed
         Widgets.update(this)
     }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // The phone's region setting may have changed, or the SIM (its country comes with a configuration change); set first: the keys' region falls back to it
+        NumberKeys.homeRegion = systemRegion()
+        NumberKeys.region = contacts.keyRegion()
+    }
+
+    /** The region of the phone's first language (not the app's own language, which may have none). */
+    private fun systemRegion(): String? = Resources.getSystem().configuration.locales[0]?.country?.takeIf { it.length == 2 }
 }

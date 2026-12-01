@@ -29,6 +29,7 @@ import sh.hnet.contacts.model.EditKind
 import sh.hnet.contacts.model.EditorDiff
 import sh.hnet.contacts.model.EntryState
 import sh.hnet.contacts.model.FormValue
+import sh.hnet.contacts.model.NumberKeys
 import sh.hnet.contacts.model.Origin
 import sh.hnet.contacts.model.UploadCheck
 import sh.hnet.contacts.model.Write
@@ -247,9 +248,8 @@ class ContactWriter(private val context: Context, private val source: ContactSou
         // The asked contact's entries first, then the others' in the order they were given
         entries.sortBy { ids.indexOf(it.contactId) }
         val readOnlyEntries = entries.filter { it.readOnly }.map { it.rawContactId }.toSet()
-        val region = source.region()
-        // Read rows grouped by what makes them equal (SPEC §9.5); the name is one value for the whole contact
-        val groups = LinkedHashMap<String, MutableList<Pair<FormValue, Long>>>()
+        // Rows as read, then grouped by what makes them equal (SPEC §9.5); the name is one value for the whole contact
+        val read = ArrayList<Pair<FormValue, Long>>()
         resolver.query(
             ContactsContract.Data.CONTENT_URI,
             arrayOf(
@@ -277,10 +277,13 @@ class ContactWriter(private val context: Context, private val source: ContactSou
                     origins = listOf(Origin(raw, cursor.getLong(0))),
                 )
                 if (value.blank) continue
-                val group = if (kind == EditKind.NAME) "name" else groupKey(value, region)
-                groups.getOrPut(group) { ArrayList() } += value to raw
+                read += value to raw
             }
         }
+        // Numbers as the contact page shows them once (Dialer's key, the owner's of 30 Nov 2026)
+        val numberKey = NumberKeys.keyer(read.filter { it.first.kind == EditKind.PHONE }.map { it.first.part("data1") })
+        val groups = LinkedHashMap<String, MutableList<Pair<FormValue, Long>>>()
+        for ((value, raw) in read) groups.getOrPut(if (value.kind == EditKind.NAME) "name" else groupKey(value, numberKey)) { ArrayList() } += value to raw
         val order = entries.map { it.rawContactId }
         val values = groups.values.map { rows ->
             // The copy shown: the name's source entry for the name, else the first entry in the page's order
@@ -296,10 +299,10 @@ class ContactWriter(private val context: Context, private val source: ContactSou
         return EditSnapshot(contactId, key, entries, values, photo)
     }
 
-    private fun groupKey(value: FormValue, region: String): String {
+    private fun groupKey(value: FormValue, numberKey: (String) -> String): String {
         val text = value.parts.toSortedMap().values.joinToString("|") { it.trim() }
         return when (value.kind) {
-            EditKind.PHONE -> "phone|" + source.numberKey(value.part("data1"), region)
+            EditKind.PHONE -> "phone|" + numberKey(value.part("data1"))
             EditKind.EMAIL -> "email|" + text.lowercase()
             EditKind.DATE, EditKind.RELATION -> "${value.kind}|${value.type}|${value.label.orEmpty()}|$text"
             else -> "${value.kind}|$text"

@@ -45,6 +45,7 @@ import sh.hnet.contacts.model.Duplicates
 import sh.hnet.contacts.model.EditKind
 import sh.hnet.contacts.model.ListSettings
 import sh.hnet.contacts.model.MatchKind
+import sh.hnet.contacts.model.NumberKeys
 import sh.hnet.contacts.model.SearchContact
 import sh.hnet.contacts.model.SearchField
 import sh.hnet.contacts.model.Source
@@ -419,22 +420,25 @@ class ContactSource(private val context: Context) {
     }
 
     /**
-     * What makes two numbers the same (SPEC §9.2, §9.5): their last nine digits – the national
-     * number in most countries, Poland's included –, so "+48 609 111 222" and "609111222" agree
-     * whatever region the phone is in (on the owner's emulator, in the USA, the international form
-     * told them apart); shorter numbers whole.
+     * The region the numbers' keys read a number without its country code in ([NumberKeys.region], as Dialer's): the SIM's country – the user's own, also while roaming –, else the network's, else the phone's region setting, else the app's language's.
      */
-    fun numberKey(number: String, @Suppress("UNUSED_PARAMETER") region: String = ""): String {
-        val digits = Details.digits(number)
-        return if (digits.length > NATIONAL_DIGITS) digits.takeLast(NATIONAL_DIGITS) else digits
+    fun keyRegion(): String {
+        val telephony = context.getSystemService(TelephonyManager::class.java)
+        fun read(country: TelephonyManager.() -> String?) = try {
+            telephony?.country().orEmpty()
+        } catch (_: UnsupportedOperationException) {
+            ""
+        }
+        return read { simCountryIso }.ifEmpty { read { networkCountryIso } }.ifEmpty { NumberKeys.homeRegion.orEmpty() }.ifEmpty { Locale.getDefault().country }.uppercase(Locale.ROOT)
     }
 
-    private companion object {
-        const val NATIONAL_DIGITS = 9
+    /**
+     * A number as the page and lists show it (SPEC §7.8): formatted up to its first pause or wait, the rest as stored (formatted whole, ",,12" became an English "ext. 12"; as Dialer's `formatDialable`); as stored when it can't be formatted.
+     */
+    fun displayNumber(number: String, region: String = region()): String {
+        val (network, rest) = NumberKeys.splitPostDial(number)
+        return (PhoneNumberUtils.formatNumber(network, region) ?: network) + rest
     }
-
-    /** A number as the page and lists show it (SPEC §7.8); as stored when it can't be formatted. */
-    fun displayNumber(number: String, region: String = region()): String = PhoneNumberUtils.formatNumber(number, region) ?: number
 
     /**
      * The contact a lookup key points to now – after a sync or a join it may have another id – with
@@ -544,9 +548,11 @@ class ContactSource(private val context: Context) {
                 }
             }
         }
-        val region = region()
         val order = sources.map { it.rawContactId }
-        val grouped = values.groupBy { it.kind }.mapValues { (_, list) -> Details.distinct(list, order) { numberKey(it, region) } }
+        val grouped = values.groupBy { it.kind }.mapValues { (kind, list) ->
+            val keyOf = if (kind == DetailKind.PHONE) NumberKeys.keyer(list.map { it.value }) else { value: String -> value }
+            Details.distinct(list, order, keyOf)
+        }
         ContactDetails(
             id = contactId,
             lookupKey = key,
@@ -606,7 +612,6 @@ class ContactSource(private val context: Context) {
         val numbers = HashMap<Long, MutableSet<String>>()
         val emails = HashMap<Long, MutableSet<String>>()
         val others = HashMap<Long, MutableSet<String>>()
-        val region = region()
         resolver.query(
             ContactsContract.Data.CONTENT_URI,
             arrayOf(ContactsContract.Data.CONTACT_ID, ContactsContract.Data.MIMETYPE, ContactsContract.Data.DATA1),
@@ -617,7 +622,7 @@ class ContactSource(private val context: Context) {
                 val id = cursor.getLong(0)
                 val value = cursor.getString(2)?.trim()?.takeIf { it.isNotEmpty() } ?: continue
                 when (cursor.getString(1)) {
-                    Phone.CONTENT_ITEM_TYPE -> numbers.getOrPut(id) { HashSet() } += numberKey(value, region)
+                    Phone.CONTENT_ITEM_TYPE -> numbers.getOrPut(id) { HashSet() } += value
                     Email.CONTENT_ITEM_TYPE -> emails.getOrPut(id) { HashSet() } += value.lowercase()
                     else -> others.getOrPut(id) { HashSet() } += value.lowercase()
                 }
@@ -650,7 +655,6 @@ class ContactSource(private val context: Context) {
      */
     suspend fun existing(cards: List<CardContact>, hidden: Set<String>): List<Existing?> = withContext(Dispatchers.IO) {
         val byName = dupContacts(hidden).filter { it.name.isNotEmpty() }.groupBy { it.name }
-        val region = region()
         val found = cards.map { card ->
             // The file's display name, and the name its parts make in either order (a contact saved since shows that one)
             val parts = card.name
@@ -661,9 +665,9 @@ class ContactSource(private val context: Context) {
             ).map { Duplicates.foldName(it) }.filter { it.isNotEmpty() }.distinct()
             val candidates = names.flatMap { byName[it].orEmpty() }.ifEmpty { return@map null }
             // Short numbers count here (112, an extension): the same name is needed too, unlike the duplicate search (owner's test, 18 Nov 2026)
-            val numbers = card.values[EditKind.PHONE].orEmpty().map { numberKey(it.part("data1"), region) }.filter { it.isNotEmpty() }.toSet()
+            val numbers = card.values[EditKind.PHONE].orEmpty().map { it.part("data1") }.filter { it.isNotBlank() }
             val emails = card.values[EditKind.EMAIL].orEmpty().map { it.part("data1").lowercase() }.toSet()
-            candidates.firstOrNull { c -> c.numbers.any { it in numbers } || c.emails.any { it in emails } }?.id
+            candidates.firstOrNull { c -> c.numbers.any { n -> numbers.any { NumberKeys.same(n, it) } } || c.emails.any { it in emails } }?.id
         }
         val ids = found.filterNotNull().distinct()
         if (ids.isEmpty()) return@withContext found.map { null }

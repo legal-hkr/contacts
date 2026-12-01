@@ -1,8 +1,8 @@
 package sh.hnet.contacts.model
 
 /**
- * A contact as the duplicate search sees it (SPEC §9.2): its name folded (case and diacritics), the
- * keys of its numbers (digits in international form), its e-mails in lower case, and its other
+ * A contact as the duplicate search sees it (SPEC §9.2): its name folded (case and diacritics), its
+ * numbers as stored (compared by [NumberKeys.same]), its e-mails in lower case, and its other
  * values (addresses, websites) trimmed.
  */
 data class DupContact(val id: Long, val name: String, val numbers: Set<String>, val emails: Set<String>, val others: Set<String>)
@@ -20,7 +20,7 @@ object Duplicates {
     /** A group larger than this is more likely a shared office number than one person (SPEC §9.2). */
     const val MAX_GROUP = 5
 
-    /** Numbers shorter than this (short codes, extensions) say nothing about a person. */
+    /** Numbers shorter than this (short codes, extensions) say nothing about a person: their last digits, which numbers that are one always share. */
     private const val MIN_DIGITS = 7
 
     /**
@@ -59,7 +59,7 @@ object Duplicates {
         }
         val sameName = { a: DupContact, b: DupContact -> a.name.isNotEmpty() && a.name == b.name }
         // Rules in the SPEC's order; a pair's reason is the first that matched
-        byValue({ it.numbers.filter { n -> n.length >= MIN_DIGITS }.toSet() }) { _, _ -> DupReason.NUMBER }
+        sameNumbers(contacts) { a, b -> link(a, b, DupReason.NUMBER) }
         byValue({ it.emails }) { _, _ -> DupReason.EMAIL }
         // The same name with an address or a website in common (a number or an e-mail matched above already)
         byValue({ it.others }) { a, b -> if (sameName(a, b)) DupReason.NAME_EMAIL else null }
@@ -72,6 +72,25 @@ object Duplicates {
             val reason = reasons.filterKeys { (a, b) -> a in inside && b in inside }.values.minByOrNull { it.ordinal } ?: DupReason.NUMBER
             DupGroup(ids.sorted(), reason)
         }.sortedBy { it.ids.first() }
+    }
+
+    /**
+     * Pairs of [contacts] with a number in common, as [NumberKeys.same] tells (Dialer's key, the owner's of 30 Nov 2026: two numbers that only end alike are two), found through their last digits, which numbers that are one share, rather than every pair. Last digits held by more contacts than a group may have are an office's switchboard, not a person's.
+     */
+    private fun sameNumbers(contacts: List<DupContact>, link: (Long, Long) -> Unit) {
+        val byLoose = HashMap<String, MutableList<Pair<String, Long>>>()
+        for (contact in contacts) for (number in contact.numbers) {
+            val loose = NumberKeys.of(number).loose
+            if (loose.length >= MIN_DIGITS) byLoose.getOrPut(loose) { ArrayList() } += number to contact.id
+        }
+        for (sharing in byLoose.values) {
+            if (sharing.size < 2 || sharing.map { it.second }.distinct().size > MAX_GROUP * 2) continue
+            for (i in sharing.indices) for (j in i + 1 until sharing.size) {
+                val (a, x) = sharing[i]
+                val (b, y) = sharing[j]
+                if (x != y && NumberKeys.same(a, b)) link(x, y)
+            }
+        }
     }
 
     /** A name for comparing: lower case, diacritics and ł folded, spaces collapsed. The marks go after the whole name is decomposed, so a name stored decomposed (NFD) equals the composed one (the code review of 29 Nov 2026). */
